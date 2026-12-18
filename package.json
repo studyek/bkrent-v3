@@ -1,0 +1,12 @@
+{
+  "name": "bkrent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/local.mjs",
+    "dev": "node scripts/local.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
