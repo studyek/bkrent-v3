@@ -1,3 +1,5 @@
+import { createInitialState, applyV3Action } from '../public/v3-engine.js';
+
 export const products = [
   {id:'calculator', name:'Máy tính khoa học', category:'Học tập', code:'HT–01', desc:'Máy tính cầm tay cho bài tập và giờ ôn tập.', fee:12000, deposit:50000, total:3},
   {id:'powerbank', name:'Sạc dự phòng', category:'Phụ kiện', code:'PK–01', desc:'Pin 10.000 mAh, kèm cáp USB-C.', fee:10000, deposit:40000, total:2},
@@ -7,6 +9,8 @@ const active = "'pending','ready','out'";
 const orderFields = 'id,alias,product,duration,fee,deposit,status,created,updated,due';
 const validRoom = /^[a-f0-9]{10}$/;
 const validSecret = /^[a-f0-9]{32}$/;
+const validSession = /^[a-f0-9]{32}$/;
+
 function random(n) {
   return Array.from(crypto.getRandomValues(new Uint8Array(n)), x=>x.toString(16).padStart(2,'0')).join('');
 }
@@ -15,13 +19,15 @@ function reply(data,status=200) {
 }
 function fail(error,status=400) {return reply({error},status);}
 const clean = (v,min,max) => typeof v==='string' && v.trim().length>=min && v.trim().length<=max ? v.trim() : '';
-async function input(request) {
-  if (!request.headers.get('content-type')?.startsWith('application/json')) return null;
+
+async function input(request, maxBytes = 4096) {
+  const ct = request.headers.get('content-type')?.toLowerCase() ?? '';
+  if (!ct.startsWith('application/json')) return null;
   const reader=request.body?.getReader(); if(!reader) return null;
   const chunks=[]; let size=0;
   for (;;) {
     const {done,value}=await reader.read(); if(done) break;
-    size+=value.length; if(size>4096){await reader.cancel();return null;} chunks.push(value);
+    size+=value.length; if(size>maxBytes){await reader.cancel();return null;} chunks.push(value);
   }
   try {const data=JSON.parse(await new Blob(chunks).text());return data && typeof data==='object' && !Array.isArray(data)?data:null;} catch {return null;}
 }
@@ -34,6 +40,7 @@ async function sameSecret(value,hashed) {
   let diff=0; for(let i=0;i<hash.length;i++) diff|=hash.charCodeAt(i)^hashed.charCodeAt(i);
   return diff===0;
 }
+
 export async function api(request,db) {
   const u=new URL(request.url);
   const path=u.pathname;
@@ -41,6 +48,57 @@ export async function api(request,db) {
   const q=(sql,...args)=>db.prepare(sql).bind(...args);
   const auth=request.headers.get('authorization')?.match(/^Bearer ([a-f0-9]{32})$/)?.[1]??'';
   if ((method==='POST'||method==='PATCH') && request.headers.has('origin') && request.headers.get('origin')!==u.origin) return fail('Nguồn yêu cầu không hợp lệ.',403);
+
+  // V3 / V2 session API
+  if (path === '/api/v2/session') {
+    if (method !== 'POST') return fail('Không tìm thấy chức năng.', 404);
+    const id = random(16);
+    const state = createInitialState();
+    const now = Date.now();
+    await q(
+      'INSERT INTO v2_sessions (id, version, state, created, updated) VALUES (?, 0, ?, ?, ?)',
+      id, JSON.stringify(state), now, now
+    ).run();
+    return reply({ id, version: 0, state }, 200);
+  }
+  if (path.startsWith('/api/v2/session/')) {
+    const v2Match = path.match(/^\/api\/v2\/session\/([^/]+)$/);
+    if (!v2Match || !validSession.test(v2Match[1])) return fail('Không tìm thấy', 404);
+    const sessionId = v2Match[1];
+    const row = await q('SELECT id, version, state FROM v2_sessions WHERE id=?', sessionId).first();
+    if (!row) return fail('Không tìm thấy', 404);
+    if (method === 'GET') {
+      return reply({ id: row.id, version: row.version, state: JSON.parse(row.state) }, 200);
+    }
+    if (method === 'POST') {
+      const b = await input(request, 65536);
+      if (!b) return fail('Dữ liệu không hợp lệ.', 400);
+      if (
+        typeof b.version !== 'number' ||
+        !Number.isInteger(b.version) ||
+        b.version !== row.version
+      ) {
+        return fail('Phiên đã thay đổi. Hãy tải lại.', 409);
+      }
+      const currentState = JSON.parse(row.state);
+      const data = b.data && typeof b.data === 'object' ? b.data : {};
+      const res = applyV3Action(currentState, b.action, data);
+      if (!res || !res.ok) {
+        return fail(res?.error || 'Thao tác không hợp lệ', res?.status || 400);
+      }
+      const nextVersion = row.version + 1;
+      const now = Date.now();
+      const updated = await q(
+        'UPDATE v2_sessions SET version=?, state=?, updated=? WHERE id=? AND version=? RETURNING id, version',
+        nextVersion, JSON.stringify(res.state), now, sessionId, row.version
+      ).first();
+      if (!updated) return fail('Phiên đã thay đổi. Hãy tải lại.', 409);
+      return reply({ id: sessionId, version: updated.version, state: res.state }, 200);
+    }
+    return fail('Không tìm thấy chức năng.', 404);
+  }
+
+  // V1 API
   if(method==='GET' && path==='/api/catalog') return reply({products});
   if(method==='POST' && path==='/api/rooms'){
     const b=await input(request);

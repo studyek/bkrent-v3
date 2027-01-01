@@ -5,3 +5,11 @@ CREATE TABLE orders (id TEXT PRIMARY KEY, room TEXT NOT NULL REFERENCES rooms(id
 CREATE INDEX orders_room_product ON orders(room, product, status);
 --> statement-breakpoint
 CREATE INDEX orders_room_customer ON orders(room, customer, created);
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS v2_sessions (
+  id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);

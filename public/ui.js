@@ -2,8 +2,8 @@ const root=document.querySelector('#main');
 const dialog=document.querySelector('#dialog');
 const notice=document.querySelector('#notice');
 const q=new URLSearchParams(location.search);
-const onDesk=location.pathname.startsWith('/quay');
-const marketPath=location.pathname.startsWith('/app')?'/app':'/';
+const onDesk=location.pathname.startsWith('/quay')||q.get('quay')==='1';
+const marketPath=location.pathname.startsWith('/app-v1')?'/app-v1':location.pathname.startsWith('/v1')?'/v1':'./v1.html';
 const roomPattern=/^[a-f0-9]{10}$/;
 const requestedRoom=(q.get('r')||'').trim().toLowerCase();
 const savedRoom=readLocal(onDesk?'bkrent-desk-room':'bkrent-room')||'';
@@ -24,9 +24,14 @@ const $=(id)=>document.getElementById(id);
 function readLocal(key){try{return localStorage.getItem(key);}catch{return null;}}
 function writeLocal(key,value){try{localStorage.setItem(key,value);return true;}catch{return false;}}
 function random(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');}
-function setAddress(id){history.replaceState(null,'',location.pathname+'?r='+encodeURIComponent(id));}
-function url(suffix=''){return '/api/rooms/'+encodeURIComponent(roomId)+suffix;}
-function studentLink(){return new URL('/app?r='+roomId,location.origin).href;}
+function setAddress(id){
+  const params=new URLSearchParams(location.search);
+  params.set('r',id);
+  if(onDesk && !location.pathname.startsWith('/quay')) params.set('quay','1');
+  history.replaceState(null,'',location.pathname+'?'+params.toString());
+}
+function url(suffix=''){return './api/rooms/'+encodeURIComponent(roomId)+suffix;}
+function studentLink(){return new URL('/app-v1?r='+roomId,location.origin).href;}
 function announce(text){
   notice.textContent=text; clearTimeout(noticeTimer);
   noticeTimer=setTimeout(()=>{notice.textContent='';},5200);
@@ -51,7 +56,8 @@ function artwork(id){
   return '<div class="object ruler" aria-hidden="true">│1│2│3│4│5│6│</div>';
 }
 function bindNav(){
-  $('app-link').href='/app'+(!onDesk&&roomId?'?r='+roomId:'');
+  $('app-link').href=(marketPath.startsWith('/')?marketPath:'./v1.html')+(!onDesk&&roomId?'?r='+roomId:'');
+  if($('desk-link'))$('desk-link').href=location.pathname.startsWith('/quay')?'/quay':'./v1.html?quay=1';
   $(onDesk?'desk-link':'app-link').setAttribute('aria-current','page');
 }
 function hero(){
@@ -108,7 +114,7 @@ function renderStudent(){
     const err=f.querySelector('.form-error'), button=f.querySelector('button');
     if(!roomPattern.test(id)){err.textContent='Kiểm tra mã 10 ký tự được gửi từ quầy.';return;}
     busy(button,true);
-    try{await call('/api/rooms/'+id);location.href=marketPath+'?r='+encodeURIComponent(id);}
+    try{await call('./api/rooms/'+id);location.href=marketPath+'?r='+encodeURIComponent(id);}
     catch(error){err.textContent=error.message;}finally{busy(button,false);}
   };
   bindNav(); applySearch();
@@ -123,7 +129,7 @@ function popup(title,html){
 }
 async function install(){
   if(deferredInstall){const prompt=deferredInstall;deferredInstall=null;await prompt.prompt();return;}
-  popup('Thêm BKRent vào màn hình chính','<div class="stack"><p>Mở trang trong trình duyệt điện thoại. Trên iPhone, dùng Safari → Chia sẻ → Thêm vào MH chính. Trên Android, dùng Chrome → menu ⋮ → Cài đặt ứng dụng hoặc Thêm vào màn hình chính.</p><p class="small">Cài từ bản HTTPS. Đặt thuê và cập nhật đơn cần kết nối mạng.</p>'+(marketPath==='/'?'<a class="button primary" href="/app'+(room?'?r='+roomId:'')+'">Mở trang app</a>':'')+'</div>');
+  popup('Thêm BKRent vào màn hình chính','<div class="stack"><p>Mở trang trong trình duyệt điện thoại. Trên iPhone, dùng Safari → Chia sẻ → Thêm vào MH chính. Trên Android, dùng Chrome → menu ⋮ → Cài đặt ứng dụng hoặc Thêm vào màn hình chính.</p><p class="small">Cài từ bản HTTPS. Đặt thuê và cập nhật đơn cần kết nối mạng.</p><a class="button primary" href="./">Mở BKRent V3</a></div>');
 }
 function rent(p){
   if(!p)return;
@@ -150,12 +156,12 @@ function rent(p){
   };
 }
 function deskHome(message=''){
-  root.innerHTML='<div class="intro"><h1>Quầy BKRent</h1><p>Tạo phiên thuê, gửi link cho sinh viên và theo dõi bàn giao.</p></div><p class="offline" id="offline">'+esc(message)+'</p><div class="section split"><section class="panel"><h2>Mở phiên mới</h2><form class="form install-actions" id="new-room"><label>Tên phiên<input name="title" required minlength="2" maxlength="56" value="BKRent · Trạm SOS mini"></label><label>Điểm nhận và trả đồ<input name="pickup" required minlength="3" maxlength="100" value="Bàn demo BKRent"></label><p class="form-error" role="alert"></p><button type="submit" class="button primary">Tạo phiên thuê</button></form></section><section class="panel"><h2>Mở lại quầy</h2><form class="form install-actions" id="resume"><label>Mã phiên<input name="id" maxlength="10" required autocapitalize="none" value="'+esc(roomId||requestedRoom)+'"></label><label>Khóa quầy<input name="secret" type="password" maxlength="32" required autocomplete="off"></label><p class="form-error" role="alert"></p><button type="submit" class="button">Mở quầy</button></form></section></div>';
+  root.innerHTML='<div class="intro"><h1>Quầy BKRent V1</h1><p>Tạo phiên thuê, gửi link cho sinh viên và theo dõi bàn giao.</p></div><p class="offline" id="offline">'+esc(message)+'</p><div class="section split"><section class="panel"><h2>Mở phiên mới</h2><form class="form install-actions" id="new-room"><label>Tên phiên<input name="title" required minlength="2" maxlength="56" value="BKRent · Trạm SOS mini"></label><label>Điểm nhận và trả đồ<input name="pickup" required minlength="3" maxlength="100" value="Bàn demo BKRent"></label><p class="form-error" role="alert"></p><button type="submit" class="button primary">Tạo phiên thuê</button></form></section><section class="panel"><h2>Mở lại quầy</h2><form class="form install-actions" id="resume"><label>Mã phiên<input name="id" maxlength="10" required autocapitalize="none" value="'+esc(roomId||requestedRoom)+'"></label><label>Khóa quầy<input name="secret" type="password" maxlength="32" required autocomplete="off"></label><p class="form-error" role="alert"></p><button type="submit" class="button">Mở quầy</button></form></section></div>';
   $('new-room').onsubmit=async e=>{
     e.preventDefault();const f=e.currentTarget,b=f.querySelector('button'),err=f.querySelector('.form-error');
     busy(b,true);err.textContent='';
     try{
-      const data=await call('/api/rooms',{method:'POST',body:Object.fromEntries(new FormData(f))});
+      const data=await call('./api/rooms',{method:'POST',body:Object.fromEntries(new FormData(f))});
       const saved=saveDesk(data.id,data.secret);
       room=data;orders=[];renderDesk();$('invite-help').open=true;
       announce(saved?'Phiên đã mở. Sao chép link gửi sinh viên.':'Phiên đã mở. Hãy lưu mã phiên và khóa quầy ngay.');
@@ -166,7 +172,7 @@ function deskHome(message=''){
     const id=f.elements.id.value.trim().toLowerCase(),key=f.elements.secret.value.trim().toLowerCase();
     if(!roomPattern.test(id)||!/^[a-f0-9]{32}$/.test(key)){err.textContent='Kiểm tra mã phiên và khóa quầy.';return;}
     busy(b,true);err.textContent='';
-    try{const d=await call('/api/rooms/'+id+'/desk',{token:key});saveDesk(id,key);room=d.room;orders=d.orders;renderDesk();}
+    try{const d=await call('./api/rooms/'+id+'/desk',{token:key});saveDesk(id,key);room=d.room;orders=d.orders;renderDesk();}
     catch(error){err.textContent=error.message;}finally{busy(b,false);}
   };
 }
@@ -240,10 +246,10 @@ async function refresh(manual=false,force=false){
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;});
 window.addEventListener('online',()=>refresh(false));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(false);});
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1'))navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 async function start(){
   bindNav();
-  products=(await call('/api/catalog')).products;
+  products=(await call('./api/catalog')).products;
   if(onDesk){
     if(!roomId||!secret){deskHome();return;}
     try{const d=await call(url('/desk'),{token:secret});room=d.room;orders=d.orders;renderDesk();}

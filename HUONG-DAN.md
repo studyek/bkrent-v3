@@ -1,50 +1,75 @@
-# BKRent — Hướng dẫn demo và vận hành
+# BKRent V3 — Hướng dẫn Demo 5 Vai trò, 4 Khu vực, Cài App & Mã QR
 
-BKRent có ba lối vào dùng chung cơ sở dữ liệu. Trang `/` là chợ đồ thuê trên web. Trang `/app` là giao diện sinh viên có thể thêm vào màn hình chính. Trang `/quay` dành cho người trực, quản lý bàn giao trên máy tính hoặc điện thoại.
+Tài liệu dành cho **Nhóm 1 (Đại học Bách khoa Hà Nội)** khi trình diễn, bảo vệ đồ án hoặc chạy thử trên điện thoại.
 
-## Demo trên hai thiết bị
+---
 
-1. Mở **Quầy** ở `/quay`. Điền tên phiên và điểm nhận trả. Bấm **Tạo phiên thuê**.
-2. Trong **Mời sinh viên và lưu khóa quầy**, sao chép link mời và gửi sang điện thoại sinh viên. Lưu riêng **mã phiên** và **khóa quầy** để mở lại trên thiết bị khác. Khi giao ca, chuyển riêng hai thông tin này cho thành viên phụ trách.
-3. Trên điện thoại sinh viên, mở link. Tìm máy tính khoa học, sạc dự phòng hoặc bộ dụng cụ vẽ. Chọn **Đặt thuê**, nhập tên hiển thị và chọn 1 hoặc 2 giờ.
-4. Trên web của quầy, mở đơn **Chờ xác nhận**, bấm **Xác nhận**. Trên điện thoại, mở **Đơn của tôi** để xem mã phiếu và trạng thái **Sẵn sàng nhận**.
-5. Khi khách đến quầy, đối chiếu mã phiếu và tình trạng đồ rồi bấm **Đã giao đồ**. Đồng hồ hạn trả bắt đầu từ bước này.
-6. Khi khách mang đồ lại, kiểm tra và bấm **Đã nhận lại đồ**. App hiển thị **Đã trả** và món được cộng lại vào tồn kho.
-7. Để thử lại từ đầu, có thể tạo phiên mới. Để quay lại dữ liệu cũ, mở quầy bằng mã phiên và khóa đã lưu.
+## 1. Mở BKRent V3 & Quét mã QR
 
-Trang tự lấy trạng thái mới khoảng mỗi 4 giây khi đang hiển thị. Nút **Cập nhật** cho phép kiểm tra ngay. Đơn chờ xác nhận và đơn sẵn sàng đều giữ tồn kho. Hủy đơn trước khi giao sẽ nhả món đồ.
+- **Bản demo công khai (GitHub Pages):** `https://studyek.github.io/bkrent-v3/`
+  - Hoạt động trực tiếp trên mọi trình duyệt (điện thoại & máy tính), tự động lưu phiên demo vào `localStorage` và đồng bộ giữa các tab trên cùng trình duyệt.
+- **Mã QR trình chiếu:** Mở file `public/qr-bkrent-v3.png` hoặc bấm nút **Mã QR** ngay trên thanh thông báo màu xanh nhạt ở đầu trang web để đưa lên slide/màn hình cho giảng viên và sinh viên quét trực tiếp.
+- **Link mở nhanh theo vai trò:**
+  - Sinh viên: `https://studyek.github.io/bkrent-v3/?role=student`
+  - Quản trị: `https://studyek.github.io/bkrent-v3/?role=admin`
+  - Điều phối: `https://studyek.github.io/bkrent-v3/?role=manager`
+  - Nhân viên kho: `https://studyek.github.io/bkrent-v3/?role=warehouse`
+  - Shipper: `https://studyek.github.io/bkrent-v3/?role=delivery`
 
-### Đưa app lên màn hình chính
+---
 
-- **iPhone:** mở bản HTTPS trong Safari, chọn **Chia sẻ → Thêm vào MH chính**.
-- **Android:** mở bản HTTPS trong Chrome, chọn **Cài app** nếu trình duyệt hiện lời mời hoặc dùng menu ⋮ để cài/thêm vào màn hình chính.
-- Nếu app mở màn hình nhập mã phiên lần đầu, dán mã 10 ký tự lấy từ link hoặc từ quầy. Dùng cùng một trình duyệt hoặc app đã tạo đơn để xem lịch sử, vì phiếu sinh viên được nhận diện bằng mã theo dõi lưu trong trình duyệt.
+## 2. Kịch bản Demo 4 Khu vực & 5 Vai trò (Chuẩn V3)
 
-## Chạy nội bộ bằng Wi-Fi để demo khi bảo vệ
+### Bước 1: Trải nghiệm 4 Khu vực ở vai trò **Sinh viên**
+1. Trên giao diện **Sinh viên**, duyệt qua các tab:
+   - **Cho thuê:** Máy tính Casio FX-580VN X, Bộ dụng cụ vẽ kỹ thuật, Sạc dự phòng 10.000 mAh, Laptop học tập, Đồng phục thể dục Bách Khoa, Đồng hồ vạn năng, Vợt cầu lông, Tripod điện thoại, Ô gấp chống mưa.
+   - **Mua sắm:** Giáo trình Cơ học kỹ thuật, Arduino Uno R3.
+   - **Dịch vụ sinh viên:** In hộ tài liệu A4, Chuẩn hóa format Word, Scan & đóng quyển.
+   - **Chợ sinh viên:** Bấm **Đăng tin** để gửi tin rao bán/cho thuê C2C mới (trạng thái `pending`, chờ Quản trị duyệt).
+2. Chọn một món đồ (ví dụ *Máy tính Casio FX-580VN X*) → bấm **Thuê ngay** để vào **Giỏ hàng**.
+3. Chỉnh số lượng, thời lượng (Giờ / Ngày / Tuần), thử bấm **Ghim GPS mẫu**, nhập ghi chú rồi bấm **Đặt đơn demo**.
+4. Hệ thống tạo đơn mới ở trạng thái **Chờ xác nhận tiền** (`awaiting_payment`) cùng mã `BKxxxxxxx` và mã OTP mẫu 6 chữ số.
 
-Dùng cách này khi muốn người chấm xem trên hai thiết bị mà bản trực tuyến đang ở chế độ riêng tư.
+### Bước 2: Quy trình 5 Vai trò khép kín một đơn hàng
+Dùng hộp chọn vai trò ở góc phải trên cùng (cạnh nút **Chế độ demo**) để chuyển nhanh giữa 5 vai trò:
 
-1. Cài Node.js 24 trở lên và giải nén bộ mã nguồn.
-2. Mở Terminal hoặc PowerShell trong thư mục có `package.json`, chạy `npm start`. Dự án không cần tải thư viện npm.
-3. Trên máy tính, mở `http://localhost:8787/quay`. Để link mời dùng được trên điện thoại, **mở lại quầy bằng địa chỉ “Cùng Wi-Fi” mà terminal in ra trước khi tạo phiên**. Có thể bỏ qua địa chỉ mạng ảo và chọn IP Wi-Fi của máy.
-4. Kết nối hai thiết bị vào cùng Wi-Fi. Nếu Windows hỏi cho phép Node.js nhận kết nối, chọn mạng riêng đang dùng. Nếu mạng trường chặn liên lạc giữa hai thiết bị, thử dùng mạng riêng/hotspot đã kiểm tra trước buổi bảo vệ.
-5. Giữ cửa sổ terminal mở khi demo. Đơn trên bản nội bộ được giữ trong `.data/bkrent.sqlite`; bản trực tuyến dùng cơ sở dữ liệu riêng. Khi chạy HTTP nội bộ, mở trực tiếp bằng trình duyệt. Cài PWA theo hướng dẫn HTTPS ở trên.
+1. **Quản trị (`admin`):**
+   - Trong tab **Đơn hàng**, bấm **Xác nhận chuyển khoản** (`awaiting_payment → paid`).
+   - Sang tab **Duyệt tin**, bấm **Duyệt** cho tin sinh viên vừa đăng ở Chợ sinh viên.
+2. **Nhân viên kho (`warehouse`):**
+   - Kiểm tra tồn kho khả dụng ở tab **Kho hàng**, sau đó tại tab **Đơn hàng**, bấm **Xác nhận soạn hàng** (`paid → ready`).
+3. **Điều phối (`manager`):**
+   - Bấm **Phân công shipper** (`ready → assigned`), chọn shipper mẫu (ví dụ *Nguyễn Minh (mẫu)*).
+4. **Shipper (`delivery`):**
+   - Bấm **Bắt đầu giao** (`assigned → delivering`).
+   - Chuyển nhanh sang **Sinh viên** → tab **Đơn của tôi** để xem **OTP giao nhận mẫu** (6 chữ số).
+   - Quay lại **Shipper**, bấm **Xác nhận bàn giao** (`delivering → out`), nhập OTP (được điền sẵn hỗ trợ demo) và tích chọn **Ghi nhận ảnh minh chứng mẫu**.
+   - Bấm **Nhập lịch trả** để hẹn thời gian/địa điểm trả đồ tại Cổng Đại Cồ Việt.
+   - Chuyển sang **Sinh viên** bấm **Xác nhận lịch trả**, rồi quay lại **Shipper** bấm **Xác nhận thu hồi** (`out → returned`).
+5. **Quản trị (`admin`):**
+   - Bấm **Hoàn cọc & kết thúc** (`returned → completed`). Doanh thu mẫu tăng, cọc được hoàn và tồn kho khả dụng được cộng lại đầy đủ.
 
-Nếu gửi link mà điện thoại không mở được, kiểm tra link có chứa địa chỉ IP Wi-Fi của máy chủ thay cho `localhost`, hai thiết bị cùng mạng và terminal vẫn đang chạy.
+---
 
-## Phạm vi đưa vào báo cáo
+## 3. Cài đặt ứng dụng BKRent V3 lên điện thoại (PWA)
 
-| Ý tưởng trong bài | Nội dung thể hiện trong MVP |
-|---|---|
-| Trạm SOS mini | Một điểm nhận trả được cấu hình theo phiên, danh mục, giữ tồn kho và web quản lý bàn giao |
-| Trạm online | Sinh viên tìm món, gửi yêu cầu, nhận phiếu và theo dõi trạng thái trên web/app |
-| Giao gấp và Chợ mượn gấp C2C | Hạng mục phát triển tiếp theo. Có thể mô tả giả thuyết về thời gian giao và nguồn đồ từ sinh viên |
-| Xác thực và cọc | Giao diện hiển thị phí/cọc minh họa. MVP dùng tên hiển thị và mã phiếu, chưa tích hợp thanh toán, định danh hay mở tủ |
+Trang web trên HTTPS (`https://studyek.github.io/bkrent-v3/`) hỗ trợ cài đặt thành ứng dụng độc lập (`display: standalone`):
 
-Giá, cọc và tồn kho ban đầu là bộ dữ liệu minh họa. Trình bày lần chạy thử như **kiểm thử chức năng**. Nếu nhóm thử với người dùng, ghi thời điểm, tác vụ, thời gian hoàn thành, lỗi và phản hồi thật trước khi viết mục kết quả MVP.
+- **Android (Chrome / Edge):**
+  1. Mở URL `https://studyek.github.io/bkrent-v3/` bằng Chrome.
+  2. Bấm nút **📲 Cài app** trên thanh công cụ (hoặc nút **Cài đặt ngay** trên banner di động) để xác nhận cài đặt gốc của trình duyệt, hoặc vào menu **⋮ → Cài đặt ứng dụng / Thêm vào màn hình chính**.
+- **iPhone / iPad (Safari):**
+  1. Mở URL `https://studyek.github.io/bkrent-v3/` bằng trình duyệt **Safari**.
+  2. Bấm biểu tượng **Chia sẻ (Share)** → chọn **Thêm vào MH chính (Add to Home Screen)** → bấm **Thêm**.
+  3. Có thể bấm **📲 Cài app** trên giao diện web bất kỳ lúc nào để xem lại hướng dẫn trực quan.
 
-Với một ngày còn lại, phân công 5 người phỏng vấn 4 sinh viên/người. Mỗi người ghi đủ câu hỏi và câu trả lời. Dùng Google Form hiện có để bổ sung dữ liệu định lượng, rồi đưa bản phỏng vấn ẩn danh vào phụ lục. Khi quay hoặc chụp demo, dùng một tên giả và kiểm tra cả hai màn hình.
+---
 
-## Tham chiếu thiết kế
+## 4. Chạy bản Server Node.js + SQLite cục bộ (Multi-device Wi-Fi)
 
-Tham khảo trải nghiệm duyệt danh mục của [Chợ Tốt](https://www.chotot.com/) và áp dụng [Unslop của Damir Sokolovsky](https://github.com/heydamir/unslop) vào bố cục, chữ và màu của BKRent.
+Khi cần trình diễn đồng bộ **thực sự giữa nhiều thiết bị** (máy tính làm Quản trị/Kho, điện thoại làm Sinh viên/Shipper) qua SQLite:
+
+1. Cài **Node.js 24+** (không cần `npm install`).
+2. Chạy `npm start` trong thư mục dự án.
+3. Mở địa chỉ **Cùng Wi-Fi** in trong terminal (ví dụ `http://192.168.x.x:8787/`) trên máy tính, bấm **Chia sẻ phiên** và gửi link `?demo=...` sang điện thoại cùng mạng Wi-Fi.
+4. Bản V1 cũ vẫn truy cập được ở `./v1.html` (`/v1` và `/quay`).
