@@ -1,4 +1,10 @@
-import { createInitialState, applyV3Action } from './v3-engine.js';
+import {
+  createInitialState,
+  applyV3Action,
+  calculatePromoDiscount,
+  PROMO_CODES,
+  HIGH_VALUE_THRESHOLD
+} from './v3-engine.js';
 
 const GITHUB_PAGES_URL = 'https://studyek.github.io/bkrent-v3/';
 const LOCAL_SESSIONS_KEY = 'bkrent-v3-sessions-v1';
@@ -25,7 +31,7 @@ const $ = s => document.querySelector(s);
 const main = $('#main');
 const modal = $('#modal');
 const mb = $('#modalBody');
-const money = n => new Intl.NumberFormat('vi-VN').format(n) + 'đ';
+const money = n => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
 const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const dt = t => new Date(t).toLocaleString('vi-VN');
 
@@ -96,6 +102,10 @@ let category = 'Tất cả';
 let query = '';
 let cart = [];
 let gps = false;
+let promoCode = '';
+let attachmentName = '';
+let agreedTerms = true;
+let chatDraft = '';
 let busy = false;
 let localMode = isStaticHost();
 let deferredInstallPrompt = null;
@@ -196,6 +206,9 @@ function adopt(d) {
   id = d.id;
   version = d.version;
   s = d.state;
+  if (!Array.isArray(s.disputes)) s.disputes = [];
+  if (!s.profile) s.profile = { email: 'sinhvien.demo@hust.edu.vn', university: 'Đại học Bách khoa Hà Nội', verified: true, points: 120 };
+  if (typeof s.profile.points !== 'number') s.profile.points = 120;
   writeStore(LOCAL_ACTIVE_ID_KEY, id);
 }
 
@@ -275,6 +288,220 @@ function open(html) {
   $('#closeModal').onclick = () => modal.close();
 }
 
+function getSettings() {
+  return s?.settings || {
+    hours: '06:45 – 21:00',
+    area: 'Quanh Đại học Bách khoa Hà Nội',
+    freeShipping: true,
+    deliveryTarget: 15,
+    deposit: 50,
+    commission: 10
+  };
+}
+
+function getPolicySections() {
+  const cfg = getSettings();
+  return [
+    {
+      key: 'rental',
+      title: 'Thuê & giá trần',
+      heading: '1. Điều khoản thuê đồ & chính sách giá trần',
+      points: [
+        'Giá thuê theo ngày luôn được giới hạn không vượt quá 5% giá trị tham chiếu sản phẩm (hỗ trợ chọn thuê theo giờ, ngày hoặc tuần).',
+        `Phạm vi thí điểm: ${cfg.area}; giờ phục vụ ${cfg.hours}; ${cfg.freeShipping ? 'miễn phí vận chuyển' : 'tính phí giao hàng theo cấu hình'} với mục tiêu giao hỏa tốc dưới ${cfg.deliveryTarget} phút khi còn hàng.`,
+        'Đơn hàng ở trạng thái Chờ xác nhận, Đã xác nhận, Đã soạn hoặc Đang giao sẽ tự động giữ tồn kho để tránh đặt trùng.',
+        'Khách hàng có thể chọn Giao tận nơi (kèm địa chỉ/GPS) hoặc Tự đến điểm tập kết BKRent gần trường.'
+      ]
+    },
+    {
+      key: 'deposit',
+      title: 'Cọc & hoàn cọc',
+      heading: `2. Chính sách đặt cọc ${cfg.deposit}% & hoàn cọc minh bạch`,
+      points: [
+        `Mức đặt cọc áp dụng cho đồ thuê là ${cfg.deposit}% giá trị tham chiếu sản phẩm; tiền cọc được quản lý tách biệt, không hạch toán vào doanh thu.`,
+        'Khi giao và thu hồi đồ, nhân viên giao nhận đối chiếu mã OTP và ghi nhận ảnh minh chứng tình trạng vật dụng lên hệ thống tập trung.',
+        'Địa điểm và thời gian trả đồ do hai bên thỏa thuận trực tiếp, shipper cập nhật lên hệ thống và sinh viên xác nhận để đảm bảo minh bạch.',
+        'Sau khi kiểm tra đồ nguyên vẹn, BKRent hoàn lại 100% tiền cọc và cộng +10 điểm tích lũy cho mỗi đơn hoàn tất.'
+      ]
+    },
+    {
+      key: 'late_damage',
+      title: 'Hủy, quá hạn & hư hỏng',
+      heading: '3. Hủy đơn, trả quá hạn & xử lý hư hỏng/thất lạc',
+      points: [
+        'Hủy đơn miễn phí khi đơn chưa xuất kho (trạng thái Chờ xác nhận). Nếu hủy sau khi đã soạn hàng/xuất kho, có thể phát sinh chi phí xử lý theo thỏa thuận.',
+        'Trả quá hạn: hệ thống hỗ trợ nhắc trước hạn trả; thời gian vượt hạn được tính phụ phí theo đơn giá niêm yết thay vì phạt tùy tiện.',
+        'Hư hỏng hoặc mất phụ kiện: hai bên đối chiếu ảnh minh chứng lúc bàn giao và lúc thu hồi để xác định mức bồi hoàn có căn cứ trước khi khấu trừ từ tiền cọc — không mặc định trừ toàn bộ cọc.',
+        'Nếu phát sinh tranh chấp, sinh viên có thể mở yêu cầu Khiếu nại ngay tại mục Hỗ trợ để quản trị viên đối soát lịch sử đơn.'
+      ]
+    },
+    {
+      key: 'c2c',
+      title: 'Chợ sinh viên C2C',
+      heading: `4. Quy chế Chợ sinh viên (C2C) & phí trung gian ${cfg.commission}%`,
+      points: [
+        'Sinh viên có thể đăng tin bán hoặc cho thuê vật dụng nhàn rỗi; mọi tin đăng đều được BKRent kiểm duyệt trước khi hiển thị công khai.',
+        `BKRent đóng vai trò trung gian: hỗ trợ đối chiếu danh tính, điều phối giao nhận, giữ cọc ${cfg.deposit}% cho đơn thuê và xử lý khiếu nại.`,
+        `Phí trung gian dự kiến là ${cfg.commission}% trên giá trị giao dịch thành công (không tính phí trung gian trên khoản tiền cọc hoàn trả).`,
+        'Người đăng tin cam kết cung cấp thông tin trung thực về tình trạng vật dụng và không đăng mặt hàng cấm/vi phạm quy định nhà trường.'
+      ]
+    },
+    {
+      key: 'service_doc',
+      title: 'Dịch vụ tài liệu',
+      heading: '5. Quy định dịch vụ in hộ & chuẩn hóa định dạng Word',
+      points: [
+        'BKRent cung cấp dịch vụ in ấn, photocopy, scan, đóng quyển và chuẩn hóa bố cục/định dạng báo cáo Word, slide thuyết trình theo bảng giá cơ bản (báo giá riêng cho yêu cầu phức tạp).',
+        'Cam kết liêm chính học thuật: BKRent chỉ hỗ trợ trình bày, định dạng và in ấn trên nội dung do sinh viên tự soạn; tuyệt đối không nhận làm hộ bài tập, đồ án hay bài kiểm tra.',
+        'Tệp tài liệu chỉ được dùng cho mục đích in ấn/định dạng và không chia sẻ cho bên thứ ba.'
+      ]
+    },
+    {
+      key: 'privacy',
+      title: 'Bảo mật & MVP',
+      heading: '6. Xác thực sinh viên, bảo mật & miễn trừ phiên bản MVP',
+      points: [
+        'Tài khoản ưu tiên xác thực bằng email sinh viên trường đại học (.edu.vn); với tài sản giá trị cao (từ 1.000.000đ như Laptop), nhân viên kiểm tra trực tiếp thẻ sinh viên khi bàn giao.',
+        'Để giảm thiểu rủi ro dữ liệu cá nhân, hệ thống không yêu cầu tải lên ảnh CCCD hoặc lưu thông tin ngân hàng nhạy cảm trong giai đoạn MVP.',
+        'Miễn trừ bản trình diễn MVP: Website hiện tại phục vụ thuyết trình và kiểm chứng quy trình học phần CH2021 (Nhóm 1 – ĐHBK Hà Nội). Mọi giá trị thanh toán QR, GPS, OTP và ảnh minh chứng đều là dữ liệu mẫu, không phát sinh giao dịch tiền thật.'
+      ]
+    }
+  ];
+}
+
+function openPolicyModal(activeKey = 'rental') {
+  const sections = getPolicySections();
+  const current = sections.find(x => x.key === activeKey) || sections[0];
+  open(
+    '<h2>Điều khoản sử dụng &amp; Chính sách BKRent</h2>'
+    + '<p class="meta">Áp dụng đồng bộ cho B2C, Chợ sinh viên C2C và Dịch vụ sinh viên (Nhóm 1 · CH2021 · ĐHBK Hà Nội).</p>'
+    + '<div class="policyTabs">'
+    + sections.map(sec => '<button type="button" data-policy-tab="' + sec.key + '" class="' + (sec.key === current.key ? 'active' : '') + '">' + esc(sec.title) + '</button>').join('')
+    + '</div>'
+    + '<div class="policyCard">'
+    + '<h3>' + esc(current.heading) + '</h3>'
+    + '<ul class="policyList">' + current.points.map(pt => '<li>' + esc(pt) + '</li>').join('') + '</ul>'
+    + '</div>'
+    + '<p class="note">Mọi thắc mắc hoặc phản ánh vui lòng liên hệ mục <b>Hỗ trợ</b> (06:45 – 21:00) hoặc email mẫu <b>hotro.bkrent@hust.edu.vn</b>.</p>'
+  );
+  mb.querySelectorAll('[data-policy-tab]').forEach(btn => {
+    btn.onclick = () => openPolicyModal(btn.dataset.policyTab);
+  });
+}
+
+function openProfileModal() {
+  const p = s.profile || { email: 'sinhvien.demo@hust.edu.vn', university: 'Đại học Bách khoa Hà Nội', verified: true, points: 120 };
+  open(
+    '<h2>Tài khoản &amp; Xác thực sinh viên</h2>'
+    + '<div class="policyCard">'
+    + '<p><b>Trạng thái:</b> <span class="tag">' + (p.verified ? '✓ Đã xác thực Email SV' : 'Chưa xác thực') + '</span></p>'
+    + '<p><b>Email:</b> ' + esc(p.email) + '</p>'
+    + '<p><b>Trường:</b> ' + esc(p.university || 'Đại học Bách khoa Hà Nội') + '</p>'
+    + '<p><b>Điểm tích lũy BKRent:</b> <strong class="price">' + Number(p.points || 0) + ' điểm</strong> <span class="meta">(+10 điểm / đơn hoàn tất)</span></p>'
+    + '</div>'
+    + '<div class="inputs" style="margin-top:12px">'
+    + '<label>Thử xác thực email sinh viên khác (.edu.vn)<input id="verifyEmail" type="email" value="' + esc(p.email) + '" placeholder="ten.sv@sis.hust.edu.vn"></label>'
+    + '<p class="meta">Hỗ trợ email các trường cụm Bách – Kinh – Xây (<code>@sis.hust.edu.vn</code>, <code>@hust.edu.vn</code>, <code>@neu.edu.vn</code>, <code>@huce.edu.vn</code>). Không thu thập CCCD trong bản MVP.</p>'
+    + '<button type="button" id="verifySubmit">Xác thực ngay (Demo)</button>'
+    + '</div>'
+  );
+  $('#verifySubmit').onclick = async () => {
+    if (await act('verify_profile', { email: $('#verifyEmail').value })) {
+      openProfileModal();
+    }
+  };
+}
+
+function openDemoGuideModal() {
+  const latest = s.orders[0] || null;
+  const steps = [
+    { num: 1, title: 'Sinh viên đặt đơn (chọn đồ, mã ưu đãi, tick Điều khoản)', role: 'student', tab: 'home', done: Boolean(latest) },
+    { num: 2, title: 'Quản trị xác nhận chuyển khoản mẫu', role: 'admin', tab: 'work', done: latest && ['paid', 'ready', 'assigned', 'delivering', 'out', 'returned', 'completed'].includes(latest.status) },
+    { num: 3, title: 'Nhân viên kho kiểm tra tồn kho & soạn hàng', role: 'warehouse', tab: 'work', done: latest && ['ready', 'assigned', 'delivering', 'out', 'returned', 'completed'].includes(latest.status) },
+    { num: 4, title: 'Điều phối phân công shipper giao hỏa tốc', role: 'manager', tab: 'work', done: latest && ['assigned', 'delivering', 'out', 'returned', 'completed'].includes(latest.status) },
+    { num: 5, title: 'Shipper bắt đầu giao, nhập OTP & ảnh minh chứng bàn giao', role: 'delivery', tab: 'work', done: latest && ['out', 'returned', 'completed'].includes(latest.status) },
+    { num: 6, title: 'Shipper nhập lịch trả ↔ Sinh viên xác nhận lịch trả', role: 'delivery', tab: 'work', done: latest && Boolean(latest.appointment?.confirmed) },
+    { num: 7, title: 'Shipper thu hồi đồ (OTP + ảnh minh chứng lúc trả)', role: 'delivery', tab: 'work', done: latest && ['returned', 'completed'].includes(latest.status) },
+    { num: 8, title: 'Quản trị đối soát hoàn cọc & Sinh viên đánh giá 1–5⭐', role: 'admin', tab: 'work', done: latest && latest.status === 'completed' }
+  ];
+  const nextStep = steps.find(st => !st.done) || steps[steps.length - 1];
+  open(
+    '<h2>Kịch bản trình diễn MVP (8 bước)</h2>'
+    + '<p class="meta">' + (latest ? 'Đơn gần nhất: <b>' + esc(latest.id) + '</b> · Trạng thái: <span class="tag">' + labels[latest.status] + '</span>' : 'Chưa có đơn trong phiên — bắt đầu từ Bước 1 (chọn Casio hoặc Đồng phục thể dục BK).') + '</p>'
+    + '<div class="demoSteps">'
+    + steps.map(st =>
+      '<div class="demoStep ' + (st.done ? 'done' : st.num === nextStep.num ? 'current' : '') + '">'
+      + '<div class="grow"><b>Bước ' + st.num + ': ' + esc(st.title) + '</b><div class="meta">Vai trò: ' + roles[st.role] + (st.done ? ' · Đã xong' : st.num === nextStep.num ? ' · Bước kế tiếp' : '') + '</div></div>'
+      + '<button type="button" class="' + (st.num === nextStep.num ? '' : 'secondary') + '" data-jump-role="' + st.role + '" data-jump-tab="' + st.tab + '">Mở ' + roles[st.role] + '</button>'
+      + '</div>'
+    ).join('')
+    + '</div>'
+    + '<p class="note">Mẹo thuyết trình: Mở thêm mục <b>📜 Điều khoản</b> và tab <b>Quản trị → Cài đặt</b> để minh họa tính minh bạch cọc 50%, giá trần ≤ 5%/ngày và tham số linh hoạt.</p>'
+  );
+  mb.querySelectorAll('[data-jump-role]').forEach(btn => {
+    btn.onclick = () => {
+      role = btn.dataset.jumpRole;
+      $('#role').value = role;
+      tab = btn.dataset.jumpTab;
+      modal.close();
+      render();
+    };
+  });
+}
+
+function openProductModal(productId) {
+  const p = s.catalog.find(x => x.id === productId);
+  if (!p) return;
+  const img = productImages[p.id];
+  const cfg = getSettings();
+  const avail = getStock(p);
+  const dailyFee = fee(p, { qty: 1, duration: 1, unit: 'day' });
+  const hourFee = fee(p, { qty: 1, duration: 2, unit: 'hour' });
+  const weekFee = fee(p, { qty: 1, duration: 1, unit: 'week' });
+  const dep = p.type === 'rent' ? Math.round(p.value * (cfg.deposit / 100)) : 0;
+
+  open(
+    '<div class="productDetail">'
+    + '<div class="detailPhotoWrap"><img class="detailPhoto" src="' + img.src + '" alt="' + esc(p.name) + '"></div>'
+    + '<span class="tag">' + esc(p.category) + ' · Mã ' + esc(p.id) + '</span>'
+    + '<h2 style="margin:8px 0 4px">' + esc(p.name) + '</h2>'
+    + '<p class="meta">Nguồn ảnh tham khảo: <a href="' + esc(img.source) + '" target="_blank" rel="noopener noreferrer">' + esc(img.credit) + '</a></p>'
+    + (p.type === 'rent'
+      ? '<div class="policyCard">'
+        + '<p><b>Giá trị tham chiếu:</b> ' + money(p.value) + ' · <b>Đặt cọc (' + cfg.deposit + '%):</b> ' + money(dep) + '</p>'
+        + '<p><b>Bảng giá thuê mẫu (≤ 5%/ngày):</b> 2 giờ: ' + money(hourFee) + ' · 1 ngày: <b>' + money(dailyFee) + '</b> · 1 tuần: ' + money(weekFee) + '</p>'
+        + '<p><b>Tồn kho khả dụng:</b> ' + avail + ' / ' + p.stock + ' sản phẩm</p>'
+        + '</div>'
+      : p.type === 'service'
+        ? '<div class="policyCard"><p><b>Đơn giá cơ bản:</b> ' + money(p.price) + ' (báo giá chi tiết theo số trang/yêu cầu phức tạp).</p><p>Hỗ trợ tải file mô phỏng tại giỏ hàng. Chỉ hỗ trợ in ấn &amp; định dạng, không làm hộ bài kiểm tra.</p></div>'
+        : '<div class="policyCard"><p><b>Giá bán mẫu:</b> ' + money(p.price) + ' · <b>Còn lại:</b> ' + avail + '</p><p>Giao dịch qua trung gian BKRent (phí trung gian ' + cfg.commission + '%, có kiểm duyệt tin).</p></div>')
+    + (p.value >= HIGH_VALUE_THRESHOLD ? '<p class="note">⚠️ <b>Tài sản giá trị cao:</b> Yêu cầu kiểm tra trực tiếp thẻ sinh viên khi bàn giao (theo Điều khoản mục 6).</p>' : '')
+    + '<div class="row actionRow">'
+    + '<button type="button" id="modalAddCart" ' + (!avail ? 'disabled' : '') + '>' + (p.type === 'service' ? 'Thêm dịch vụ vào giỏ' : p.type === 'sale' ? 'Mua ngay' : 'Thuê ngay') + '</button>'
+    + '<button type="button" class="secondary" id="modalViewPolicy">Xem điều khoản</button>'
+    + '</div>'
+    + '</div>'
+  );
+  $('#modalAddCart').onclick = () => {
+    addToCart(p.id);
+    modal.close();
+  };
+  $('#modalViewPolicy').onclick = () => openPolicyModal(p.type === 'service' ? 'service_doc' : p.type === 'sale' ? 'c2c' : 'deposit');
+}
+
+function addToCart(productId) {
+  const p = s.catalog.find(x => x.id === productId);
+  if (!p || !getStock(p)) return;
+  const old = cart.find(l => l.id === p.id);
+  if (old) {
+    if (old.qty < getStock(p)) old.qty++;
+  } else {
+    cart.push({ id: p.id, qty: 1, duration: 1, unit: 'day' });
+  }
+  tab = 'cart';
+  render();
+}
+
 const navItems = [
   ['home', 'Trang chủ'],
   ['rent', 'Cho thuê'],
@@ -298,24 +525,42 @@ const getStock = p => Math.max(
 
 function card(p) {
   const img = productImages[p.id];
-  return '<article class="card"><div class="thumb"><img class="productPhoto" src="' + img.src + '" alt="' + esc(p.name) + ' — ảnh tham khảo" loading="lazy" decoding="async"><small>' + esc(p.category) + '</small></div><div class="content"><h3>' + esc(p.name) + '</h3><div class="price">' + money(p.price) + (p.type === 'rent' ? '<small class="meta"> / ngày</small>' : '') + '</div><span class="meta">' + (p.type === 'rent' ? 'Cọc ' + money(p.value * 0.5) + ' · Còn ' + getStock(p) : p.type === 'service' ? 'Giá tham khảo · theo yêu cầu' : 'Tin sinh viên · mẫu') + '</span><a class="photoCredit" href="' + esc(img.source) + '" target="_blank" rel="noopener noreferrer">Ảnh: ' + esc(img.credit) + '</a><button type="button" data-add="' + p.id + '" ' + (!getStock(p) ? 'disabled' : '') + '>' + (p.type === 'service' ? 'Đặt dịch vụ' : p.type === 'sale' ? 'Mua ngay' : 'Thuê ngay') + '</button></div></article>';
+  const cfg = getSettings();
+  const dep = Math.round(p.value * (cfg.deposit / 100));
+  return '<article class="card">'
+    + '<div class="thumb cardClickable" data-detail="' + p.id + '" title="Xem chi tiết sản phẩm"><img class="productPhoto" src="' + img.src + '" alt="' + esc(p.name) + ' — ảnh tham khảo" loading="lazy" decoding="async"><small>' + esc(p.category) + '</small></div>'
+    + '<div class="content">'
+    + '<h3 class="cardClickable" data-detail="' + p.id + '">' + esc(p.name) + '</h3>'
+    + '<div class="price">' + money(p.price) + (p.type === 'rent' ? '<small class="meta"> / ngày</small>' : '') + '</div>'
+    + '<span class="meta">' + (p.type === 'rent' ? 'Cọc ' + money(dep) + ' (' + cfg.deposit + '%) · Còn ' + getStock(p) : p.type === 'service' ? 'Giá tham khảo · theo yêu cầu' : 'Tin sinh viên · mẫu') + '</span>'
+    + (p.value >= HIGH_VALUE_THRESHOLD ? '<span class="badgeWarn">Cần kiểm tra thẻ SV</span>' : '')
+    + '<a class="photoCredit" href="' + esc(img.source) + '" target="_blank" rel="noopener noreferrer">Ảnh: ' + esc(img.credit) + '</a>'
+    + '<button type="button" data-add="' + p.id + '" ' + (!getStock(p) ? 'disabled' : '') + '>' + (p.type === 'service' ? 'Đặt dịch vụ' : p.type === 'sale' ? 'Mua ngay' : 'Thuê ngay') + '</button>'
+    + '</div></article>';
 }
 
 function home() {
+  const cfg = getSettings();
   const titles = { home: 'Sản phẩm nổi bật', rent: 'Đồ cho thuê', sale: 'Sản phẩm mua bán', service: 'Dịch vụ sinh viên', market: 'Chợ sinh viên' };
   const ps = s.catalog
     .filter(p => tab === 'home' || (tab === 'rent' && p.type === 'rent') || (tab === 'sale' && p.type === 'sale') || (tab === 'service' && p.type === 'service') || (tab === 'market' && p.category === 'Chợ sinh viên'))
     .filter(p => (category === 'Tất cả' || p.category === category) && p.name.toLowerCase().includes(query.toLowerCase()));
   const cats = ['Tất cả', ...new Set(s.catalog.map(p => p.category))];
+  const approvedPosts = s.posts.filter(p => p.status === 'approved');
   return (tab === 'home'
-    ? '<section class="hero"><div><small>GIAO HỎA TỐC · MIỄN PHÍ QUANH BK</small><h1>Thiếu đồ học tập?<br>BKRent có ngay.</h1><p>Thuê đồ, mua bán và đặt dịch vụ sinh viên. Giao nhanh mục tiêu dưới 15 phút trong khu vực thí điểm.</p><button type="button" data-tab="rent">Khám phá đồ cho thuê</button></div><img src="./bkrent-logo.webp" alt="Logo BKRent"></section>'
+    ? '<section class="hero"><div><small>GIAO HỎA TỐC · ' + (cfg.freeShipping ? 'MIỄN PHÍ' : 'NHANH') + ' QUANH BK</small><h1>Thiếu đồ học tập?<br>BKRent có ngay.</h1><p>Thuê đồ (≤ 5%/ngày), mua bán và đặt dịch vụ sinh viên. Mục tiêu giao dưới ' + cfg.deliveryTarget + ' phút · Cọc ' + cfg.deposit + '% hoàn minh bạch.</p><div class="row"><button type="button" data-tab="rent">Khám phá đồ cho thuê</button><button type="button" class="secondary heroBtnSec" id="heroPolicyBtn">Điều khoản &amp; cọc ' + cfg.deposit + '%</button></div></div><img src="./bkrent-logo.webp" alt="Logo BKRent"></section>'
     : '')
     + nav(navItems)
     + '<div class="sectionHead"><h2>' + titles[tab] + '</h2><span class="meta">' + ps.length + ' kết quả · Ảnh tham khảo</span></div>'
-    + (tab === 'market' ? '<div class="panel row"><div class="grow"><b>Đăng đồ bạn muốn bán hoặc cho thuê</b><div class="meta">BKRent duyệt tin · phí trung gian 10%</div></div><button type="button" id="postBtn">Đăng tin</button></div>' : '')
+    + (tab === 'market' ? '<div class="panel row"><div class="grow"><b>Đăng đồ bạn muốn bán hoặc cho thuê</b><div class="meta">BKRent duyệt tin · giữ cọc an toàn · phí trung gian ' + cfg.commission + '%</div></div><button type="button" id="postBtn">Đăng tin</button></div>' : '')
     + '<div class="chips">' + cats.map(c => '<button type="button" data-cat="' + esc(c) + '" class="' + (category === c ? 'active' : '') + '">' + esc(c) + '</button>').join('') + '</div><br>'
     + '<div class="grid">' + (ps.map(card).join('') || '<p>Không tìm thấy sản phẩm.</p>') + '</div>'
-    + (tab === 'market' ? '<h2>Tin từ sinh viên</h2>' + s.posts.filter(p => p.status === 'approved').map(p => '<div class="panel"><b>' + esc(p.name) + '</b> · ' + money(p.price) + ' · ' + esc(p.kind) + '</div>').join('') : '')
+    + (tab === 'market'
+      ? '<h2 style="margin-top:24px">Tin từ sinh viên đã duyệt (' + approvedPosts.length + ')</h2>'
+        + (approvedPosts.map(p =>
+          '<div class="panel row"><div class="grow"><b>' + esc(p.name) + '</b> <span class="tag">Đã duyệt · Phí C2C ' + cfg.commission + '%</span><div class="meta">' + money(p.price) + ' · ' + esc(p.kind) + ' · Giao dịch qua trung gian BKRent</div></div><button type="button" class="secondary" data-inquire="' + esc(p.name) + '">Nhắn trao đổi</button></div>'
+        ).join('') || '<div class="panel empty">Chưa có tin sinh viên nào được duyệt. Hãy bấm <b>Đăng tin</b> rồi chuyển sang <b>Quản trị → Duyệt tin</b> để demo luồng C2C.</div>')
+      : '')
     + '<div class="sectionHead"><h2>Không tìm thấy món cần thiết?</h2><button type="button" class="secondary" id="requestBtn">Gửi yêu cầu</button></div>';
 }
 
@@ -324,35 +569,104 @@ function fee(p, l) {
 }
 
 function cartView() {
+  const cfg = getSettings();
+  const depRate = cfg.deposit / 100;
   const lines = cart.map(l => ({ l, p: s.catalog.find(p => p.id === l.id) })).filter(x => x.p);
-  const total = lines.reduce((a, { p, l }) => a + fee(p, l), 0);
-  const dep = lines.reduce((a, { p, l }) => a + (p.type === 'rent' ? Math.round(p.value * 0.5) * l.qty : 0), 0);
-  return nav(navItems) + '<h1>Giỏ hàng</h1><div class="split"><section>' + (lines.map(({ p, l }) => '<div class="panel"><div class="row"><img class="cartPhoto" src="' + productImages[p.id].src + '" alt="' + esc(p.name) + '"><div class="grow"><b>' + esc(p.name) + '</b><div class="meta">' + money(fee(p, l)) + '</div></div><button type="button" class="secondary" data-remove="' + p.id + '">Xóa</button></div><div class="row"><label>Số lượng<input type="number" min="1" max="' + getStock(p) + '" value="' + l.qty + '" data-qty="' + p.id + '"></label>' + (p.type === 'rent' ? '<label>Thời lượng<input type="number" min="1" max="720" value="' + l.duration + '" data-duration="' + p.id + '"></label><label>Đơn vị<select data-unit="' + p.id + '"><option value="hour" ' + (l.unit === 'hour' ? 'selected' : '') + '>Giờ</option><option value="day" ' + (l.unit === 'day' ? 'selected' : '') + '>Ngày</option><option value="week" ' + (l.unit === 'week' ? 'selected' : '') + '>Tuần</option></select></label>' : '') + '</div></div>').join('') || '<div class="panel empty">Giỏ hàng trống.</div>') + '</section><section class="panel"><h2>Thông tin nhận hàng</h2><div class="inputs"><label>Phương thức<select id="method"><option value="ship">Giao miễn phí quanh BK</option><option value="pickup">Tự đến kho</option></select></label><label>Địa chỉ mẫu<input id="address" value="Cổng Đại Cồ Việt (mẫu)"></label><button type="button" class="secondary" id="gps">📍 ' + (gps ? 'Đã ghim GPS mẫu' : 'Ghim GPS mẫu') + '</button><label>Ghi chú yêu cầu (không nhập dữ liệu thật)<textarea id="notes" placeholder="Ví dụ: In 2 mặt, đóng ghim"></textarea></label></div><hr><div class="row"><span class="grow">Tiền hàng/thuê</span><b>' + money(total) + '</b></div><div class="row"><span class="grow">Cọc (50%)</span><b>' + money(dep) + '</b></div><div class="row"><span class="grow">Vận chuyển</span><b>Miễn phí</b></div><hr><div class="row"><b class="grow">Tổng thanh toán mẫu</b><b class="price">' + money(total + dep) + '</b></div><p class="note">Chuyển khoản QR minh họa. Không có tài khoản nhận tiền thật.</p><button type="button" id="checkout" class="orange" ' + (!lines.length ? 'disabled' : '') + '>Đặt đơn demo</button></section></div>';
+  const subtotal = lines.reduce((a, { p, l }) => a + fee(p, l), 0);
+  const promo = calculatePromoDiscount(subtotal, promoCode);
+  const total = Math.max(0, subtotal - promo.discount);
+  const dep = lines.reduce((a, { p, l }) => a + (p.type === 'rent' ? Math.round(p.value * depRate) * l.qty : 0), 0);
+  const hasService = lines.some(({ p }) => p.type === 'service');
+  const hasHighValue = lines.some(({ p }) => p.value >= HIGH_VALUE_THRESHOLD);
+
+  return nav(navItems)
+    + '<h1>Giỏ hàng</h1>'
+    + '<div class="split">'
+    + '<section>'
+    + (lines.map(({ p, l }) =>
+      '<div class="panel"><div class="row"><img class="cartPhoto" src="' + productImages[p.id].src + '" alt="' + esc(p.name) + '"><div class="grow"><b>' + esc(p.name) + '</b><div class="meta">' + money(fee(p, l)) + (p.type === 'rent' ? ' · Cọc ' + money(Math.round(p.value * depRate) * l.qty) : '') + '</div></div><button type="button" class="secondary" data-remove="' + p.id + '">Xóa</button></div>'
+      + '<div class="row"><label>Số lượng<input type="number" min="1" max="' + getStock(p) + '" value="' + l.qty + '" data-qty="' + p.id + '"></label>'
+      + (p.type === 'rent'
+        ? '<label>Thời lượng<input type="number" min="1" max="720" value="' + l.duration + '" data-duration="' + p.id + '"></label><label>Đơn vị<select data-unit="' + p.id + '"><option value="hour" ' + (l.unit === 'hour' ? 'selected' : '') + '>Giờ</option><option value="day" ' + (l.unit === 'day' ? 'selected' : '') + '>Ngày</option><option value="week" ' + (l.unit === 'week' ? 'selected' : '') + '>Tuần</option></select></label>'
+        : '')
+      + '</div></div>'
+    ).join('') || '<div class="panel empty">Giỏ hàng trống. Chọn sản phẩm ở mục <b>Cho thuê</b>, <b>Mua sắm</b> hoặc <b>Dịch vụ</b>.</div>')
+    + (hasService
+      ? '<div class="panel"><h3>📎 Tệp tài liệu dịch vụ (mô phỏng)</h3><p class="meta">Chỉ ghi nhận tên file trong phiên demo, không tải tệp thật lên máy chủ.</p><input type="file" id="serviceFile" accept=".pdf,.doc,.docx,.ppt,.pptx">' + (attachmentName ? '<p class="meta" style="margin-top:8px">Đã chọn: <b>' + esc(attachmentName) + '</b></p>' : '') + '</div>'
+      : '')
+    + '</section>'
+    + '<section class="panel"><h2>Thông tin nhận hàng</h2>'
+    + (hasHighValue ? '<p class="note">⚠️ Đơn có tài sản giá trị cao (≥ 1.000.000đ): cần xuất trình <b>Thẻ sinh viên</b> để đối chiếu trực tiếp khi nhận đồ.</p>' : '')
+    + '<div class="inputs">'
+    + '<label>Phương thức<select id="method"><option value="ship">' + (cfg.freeShipping ? 'Giao miễn phí quanh BK (< ' + cfg.deliveryTarget + ' phút)' : 'Giao hàng quanh BK') + '</option><option value="pickup">Tự đến kho BKRent</option></select></label>'
+    + '<label>Địa chỉ mẫu<input id="address" value="Cổng Đại Cồ Việt (mẫu)"></label>'
+    + '<button type="button" class="secondary" id="gps">📍 ' + (gps ? 'Đã ghim GPS mẫu' : 'Ghim GPS mẫu') + '</button>'
+    + '<label>Ghi chú yêu cầu (không nhập dữ liệu thật)<textarea id="notes" placeholder="Ví dụ: In 2 mặt, đóng ghim, giao trước 7h30"></textarea></label>'
+    + '<div class="promoRow"><input id="promoInput" value="' + esc(promoCode) + '" placeholder="Mã ưu đãi (BKSINHVIEN / CHAOBAN)"><button type="button" class="secondary" id="applyPromo">Áp dụng</button></div>'
+    + (promo.code ? '<span class="meta" style="color:#137333">✓ Đã áp mã <b>' + esc(promo.code) + '</b> (-' + money(promo.discount) + ')</span>' : '<span class="meta">Gợi ý mã demo: <code>BKSINHVIEN</code> (-10%) hoặc <code>CHAOBAN</code> (-5.000đ)</span>')
+    + '</div><hr>'
+    + '<div class="row"><span class="grow">Tiền hàng/thuê</span><b>' + money(subtotal) + '</b></div>'
+    + (promo.discount ? '<div class="row"><span class="grow">Ưu đãi (' + esc(promo.code) + ')</span><b style="color:#137333">-' + money(promo.discount) + '</b></div>' : '')
+    + '<div class="row"><span class="grow">Cọc (' + cfg.deposit + '%)</span><b>' + money(dep) + '</b></div>'
+    + '<div class="row"><span class="grow">Vận chuyển</span><b>' + (cfg.freeShipping ? 'Miễn phí' : 'Theo khu vực') + '</b></div><hr>'
+    + '<div class="row"><b class="grow">Tổng thanh toán mẫu</b><b class="price">' + money(total + dep) + '</b></div>'
+    + '<label class="termsBox"><input type="checkbox" id="agreeTerms" class="checkInline" ' + (agreedTerms ? 'checked' : '') + '> <span>Tôi đồng ý với <button type="button" class="linkBtn inlineLink" id="cartPolicyLink">Điều khoản thuê, Chính sách cọc ' + cfg.deposit + '% &amp; Hủy/Hư hỏng</button> của BKRent.</span></label>'
+    + '<p class="note">Chuyển khoản QR minh họa. Không có tài khoản nhận tiền thật.</p>'
+    + '<button type="button" id="checkout" class="orange fullWidth" ' + (!lines.length ? 'disabled' : '') + '>Đặt đơn demo</button>'
+    + '</section></div>';
 }
 
 function orderCard(o) {
   const actions = [];
   const steps = {
-    admin: { awaiting_payment: ['confirm', 'Xác nhận chuyển khoản'], returned: ['refund', 'Hoàn cọc & kết thúc'] },
+    admin: { awaiting_payment: ['confirm', 'Xác nhận chuyển khoản'], returned: ['refund', 'Đối soát & hoàn cọc'] },
     manager: { ready: ['assign', 'Phân công shipper'] },
     warehouse: { paid: ['prepare', 'Xác nhận soạn hàng'] },
     delivery: { assigned: ['dispatch', 'Bắt đầu giao'], delivering: ['handover', 'Xác nhận bàn giao'], out: ['return', 'Xác nhận thu hồi'] },
-    student: { awaiting_payment: ['cancel', 'Hủy đơn'] }
+    student: { awaiting_payment: ['cancel', 'Hủy đơn miễn phí'] }
   };
   const step = steps[role]?.[o.status];
   if (step) actions.push('<button type="button" data-step="' + step[0] + '" data-id="' + o.id + '">' + step[1] + '</button>');
   if (role === 'delivery' && o.status === 'out') actions.push('<button type="button" class="secondary" data-appointment="' + o.id + '">Nhập lịch trả</button>');
   if (role === 'student' && o.appointment && !o.appointment.confirmed) actions.push('<button type="button" data-confirm-appointment="' + o.id + '">Xác nhận lịch trả</button>');
-  return '<article class="panel"><div class="row"><b class="grow">' + esc(o.id) + '</b><span class="tag">' + labels[o.status] + '</span></div><hr>'
+  if (role === 'student' && o.status === 'completed' && !o.rating) actions.push('<button type="button" class="secondary" data-rate="' + o.id + '">⭐ Đánh giá dịch vụ</button>');
+
+  return '<article class="panel"><div class="row"><b class="grow">' + esc(o.id) + (o.highValueCheck ? ' <span class="badgeWarn">Kiểm tra thẻ SV</span>' : '') + '</b><span class="tag">' + labels[o.status] + '</span></div><hr>'
     + o.lines.map(l => '<div class="row"><span class="grow">' + esc(l.name) + ' × ' + l.qty + '</span><b>' + money(l.fee) + '</b></div>').join('')
+    + (o.discount ? '<p class="meta" style="color:#137333">Ưu đãi mã ' + esc(o.promoCode) + ': -' + money(o.discount) + '</p>' : '')
     + '<p class="meta">Cọc: ' + money(o.deposit) + ' · Tổng: ' + money(o.total + o.deposit) + ' · ' + dt(o.created) + '</p>'
-    + '<p>📍 ' + esc(o.address) + (o.gps ? ' · GPS mẫu' : '') + ' · ' + (o.delivery === 'pickup' ? 'Tự nhận' : 'Giao miễn phí') + '</p>'
+    + '<p>📍 ' + esc(o.address) + (o.gps ? ' · GPS mẫu' : '') + ' · ' + (o.delivery === 'pickup' ? 'Tự nhận tại kho' : 'Giao miễn phí') + '</p>'
+    + (o.attachmentName ? '<p class="meta">📎 Tệp đính kèm mẫu: <b>' + esc(o.attachmentName) + '</b></p>' : '')
+    + (o.notes ? '<p class="meta">📝 Ghi chú: ' + esc(o.notes) + '</p>' : '')
     + (o.shipper ? '<p>Shipper: ' + esc(o.shipper) + '</p>' : '')
     + (role === 'student' && ['delivering', 'out'].includes(o.status) ? '<p class="note">OTP giao nhận mẫu: <strong>' + o.otp + '</strong></p>' : '')
     + (o.appointment ? '<p>Hẹn trả: ' + esc(o.appointment.when) + ' · ' + esc(o.appointment.place) + ' · ' + (o.appointment.confirmed ? 'Đã xác nhận' : 'Chờ SV xác nhận') + '</p>' : '')
-    + o.proofs.map(x => '<p class="meta">✓ ' + esc(x.label) + ' · ' + dt(x.time) + '</p>').join('')
-    + '<details><summary>Lịch sử đơn</summary><ul class="timeline">' + o.history.map(h => '<li>' + dt(h.time) + ' — ' + esc(h.msg) + '</li>').join('') + '</ul></details>'
+    + (o.settlement ? '<p class="note">💰 Quyết toán cọc: Hoàn <b>' + money(o.settlement.refunded) + '</b>' + (o.settlement.deduction > 0 ? ' · Khấu trừ <b>' + money(o.settlement.deduction) + '</b>' : '') + ' — ' + esc(o.settlement.note) + '</p>' : '')
+    + (o.rating ? '<p class="meta">⭐ Đánh giá: <b>' + '★'.repeat(o.rating.stars) + '☆'.repeat(5 - o.rating.stars) + '</b>' + (o.rating.comment ? ' — "' + esc(o.rating.comment) + '"' : '') + '</p>' : '')
+    + o.proofs.map(x => '<p class="meta">✓ ' + esc(x.label) + (x.note ? ' (' + esc(x.note) + ')' : '') + ' · ' + dt(x.time) + '</p>').join('')
+    + '<details><summary>Lịch sử đơn (' + o.history.length + ' mốc)</summary><ul class="timeline">' + o.history.map(h => '<li>' + dt(h.time) + ' — ' + esc(h.msg) + '</li>').join('') + '</ul></details>'
     + '<div class="row actionRow">' + actions.join('') + '</div></article>';
+}
+
+function settingsView() {
+  const cfg = getSettings();
+  const canEdit = role === 'admin';
+  return '<div class="panel">'
+    + '<h2>Tham số vận hành &amp; Chính sách kinh doanh</h2>'
+    + '<p class="meta">Các mức phí, tỷ lệ cọc và thời gian phục vụ có thể điều chỉnh linh hoạt trong trang quản trị mà không cần sửa mã nguồn.</p>'
+    + '<div class="inputs">'
+    + '<label>Giờ hoạt động<input id="cfgHours" value="' + esc(cfg.hours) + '" ' + (canEdit ? '' : 'disabled') + '></label>'
+    + '<label>Khu vực phục vụ thí điểm<input id="cfgArea" value="' + esc(cfg.area) + '" ' + (canEdit ? '' : 'disabled') + '></label>'
+    + '<div class="row">'
+    + '<label class="grow">Mục tiêu giao hàng (phút)<input id="cfgTarget" type="number" min="5" max="60" value="' + cfg.deliveryTarget + '" ' + (canEdit ? '' : 'disabled') + '></label>'
+    + '<label class="grow">Tỷ lệ đặt cọc (%)<input id="cfgDeposit" type="number" min="10" max="80" value="' + cfg.deposit + '" ' + (canEdit ? '' : 'disabled') + '></label>'
+    + '<label class="grow">Phí trung gian C2C (%)<input id="cfgCommission" type="number" min="0" max="30" value="' + cfg.commission + '" ' + (canEdit ? '' : 'disabled') + '></label>'
+    + '</div>'
+    + '<label><input id="cfgFreeShip" type="checkbox" class="checkInline" ' + (cfg.freeShipping ? 'checked' : '') + ' ' + (canEdit ? '' : 'disabled') + '> Miễn phí vận chuyển trong khu vực thí điểm</label>'
+    + (canEdit
+      ? '<button type="button" id="saveSettings">Lưu tham số vận hành</button>'
+      : '<p class="note">Chuyển sang vai trò <b>Quản trị</b> để chỉnh sửa tham số kinh doanh.</p>')
+    + '</div></div>';
 }
 
 function dashboard() {
@@ -360,28 +674,115 @@ function dashboard() {
   const openOrders = all.filter(o => !['completed', 'cancelled'].includes(o.status));
   const revenue = all.filter(o => o.status === 'completed').reduce((x, o) => x + o.total, 0);
   const held = openOrders.filter(o => o.status !== 'awaiting_payment').reduce((x, o) => x + o.deposit, 0);
-  const choices = [['work', 'Đơn hàng'], ['inventory', 'Kho hàng'], ['moderation', 'Duyệt tin'], ['support', 'Hỗ trợ'], ['audit', 'Nhật ký']];
+  const openDisputes = (s.disputes || []).filter(d => d.status === 'open').length;
+  const choices = [
+    ['work', 'Đơn hàng'],
+    ['inventory', 'Kho hàng'],
+    ['moderation', 'Duyệt tin'],
+    ['support', 'Hỗ trợ' + (openDisputes ? ' (' + openDisputes + ')' : '')],
+    ['settings', 'Cài đặt'],
+    ['audit', 'Nhật ký']
+  ];
   return '<div class="sectionHead"><h1>' + roles[role] + ' · Trung tâm vận hành</h1><span class="tag">Phiên demo</span></div>'
-    + '<div class="summary"><div class="panel">Đơn đang mở<strong>' + openOrders.length + '</strong></div><div class="panel">Doanh thu mẫu<strong>' + money(revenue) + '</strong></div><div class="panel">Cọc đang giữ<strong>' + money(held) + '</strong></div><div class="panel">Tin chờ duyệt<strong>' + s.posts.filter(p => p.status === 'pending').length + '</strong></div></div>'
+    + '<div class="summary"><div class="panel">Đơn đang mở<strong>' + openOrders.length + '</strong></div><div class="panel">Doanh thu mẫu<strong>' + money(revenue) + '</strong></div><div class="panel">Cọc đang giữ<strong>' + money(held) + '</strong></div><div class="panel">Tin chờ duyệt / KN<strong>' + s.posts.filter(p => p.status === 'pending').length + ' / ' + openDisputes + '</strong></div></div>'
     + nav(choices)
     + (tab === 'inventory'
       ? '<div class="panel tablewrap"><h2>Kho sản phẩm mẫu</h2><table><thead><tr><th>Mã</th><th>Sản phẩm</th><th>Giá trị</th><th>Giá ngày</th><th>Tồn khả dụng</th></tr></thead><tbody>' + s.catalog.map(p => '<tr><td>' + p.id + '</td><td>' + esc(p.name) + '</td><td>' + money(p.value) + '</td><td>' + money(p.price) + '</td><td>' + getStock(p) + ' / ' + p.stock + '</td></tr>').join('') + '</tbody></table></div>'
       : tab === 'moderation'
         ? '<h2>Tin sinh viên</h2>' + (s.posts.map(p => '<div class="panel row"><div class="grow"><b>' + esc(p.name) + '</b><p>' + money(p.price) + ' · ' + esc(p.kind) + ' · ' + esc(p.status) + '</p></div>' + (p.status === 'pending' && role === 'admin' ? '<button type="button" data-approve="' + p.id + '">Duyệt</button>' : '') + '</div>').join('') || '<div class="panel empty">Chưa có tin</div>')
-        : tab === 'audit'
-          ? '<div class="panel">' + (s.audit.map(a => '<p>' + dt(a.time) + ' · ' + esc(a.msg) + '</p>').join('') || 'Chưa có nhật ký') + '</div>'
-          : tab === 'support'
-            ? support()
-            : '<h2>Đơn hàng</h2>' + (all.map(orderCard).join('') || '<div class="panel empty">Chưa có đơn hàng. Chuyển sang Sinh viên để đặt đơn mẫu.</div>'));
+        : tab === 'settings'
+          ? settingsView()
+          : tab === 'audit'
+            ? '<div class="panel">' + (s.audit.map(a => '<p>' + dt(a.time) + ' · ' + esc(a.msg) + '</p>').join('') || 'Chưa có nhật ký') + '</div>'
+            : tab === 'support'
+              ? support()
+              : '<h2>Đơn hàng</h2>' + (all.map(orderCard).join('') || '<div class="panel empty">Chưa có đơn hàng. Chuyển sang Sinh viên để đặt đơn mẫu.</div>'));
 }
 
 function support() {
-  return '<div class="split"><div class="panel"><h2>Chat hỗ trợ</h2>' + s.messages.map(m => '<p><b>' + esc(m.role) + ':</b> ' + esc(m.text) + '</p>').join('') + '<label>Tin nhắn mẫu<input id="msg"></label><br><button type="button" id="sendMsg">Gửi</button></div><div class="panel"><h2>Yêu cầu tìm đồ</h2>' + s.requests.map(r => '<p>' + esc(r.text) + ' · ' + dt(r.time) + '</p>').join('') + '<button type="button" id="requestBtn">Gửi yêu cầu</button></div></div>';
+  const cfg = getSettings();
+  const disputes = s.disputes || [];
+  return '<div class="split">'
+    + '<div>'
+    + '<div class="panel"><h2>Chat hỗ trợ trực tiếp</h2>'
+    + '<p class="meta">Phục vụ ' + esc(cfg.hours) + ' · Hotline mẫu: <b>024-xxxx-xxxx</b></p>'
+    + (s.messages.map(m => '<p><b>' + esc(m.role) + ':</b> ' + esc(m.text) + '</p>').join('') || '<p class="meta">Chưa có tin nhắn trong phiên.</p>')
+    + '<label>Tin nhắn mẫu<input id="msg" value="' + esc(chatDraft) + '" placeholder="Nhập câu hỏi về đơn hàng, cọc hoặc sản phẩm..."></label><br><button type="button" id="sendMsg">Gửi</button></div>'
+    + '<div class="panel"><h2>Khiếu nại &amp; Giải quyết tranh chấp</h2>'
+    + '<p class="meta">Đối soát dựa trên mã đơn, OTP và ảnh minh chứng bàn giao/thu hồi.</p>'
+    + (disputes.map(d =>
+      '<div class="policyCard" style="margin-bottom:10px"><div class="row"><b class="grow">' + esc(d.id) + (d.orderId ? ' · Đơn ' + esc(d.orderId) : '') + '</b><span class="tag">' + (d.status === 'resolved' ? 'Đã xử lý' : 'Đang mở') + '</span></div>'
+      + '<p style="margin:6px 0">' + esc(d.reason) + '</p>'
+      + (d.resolution ? '<p class="meta">✓ Kết quả: ' + esc(d.resolution) + '</p>' : '')
+      + (role === 'admin' && d.status === 'open' ? '<button type="button" class="secondary" data-resolve-dispute="' + esc(d.id) + '">Xác nhận đã xử lý</button>' : '')
+      + '</div>'
+    ).join('') || '<p class="meta">Chưa có khiếu nại nào.</p>')
+    + '<button type="button" class="secondary" id="disputeBtn">Gửi phản ánh / Khiếu nại</button></div>'
+    + '</div>'
+    + '<div>'
+    + '<div class="panel"><h2>Yêu cầu tìm đồ</h2>'
+    + (s.requests.map(r => '<p>' + esc(r.text) + ' · ' + dt(r.time) + '</p>').join('') || '<p class="meta">Chưa có yêu cầu tìm đồ mới.</p>')
+    + '<button type="button" id="requestBtn">Gửi yêu cầu</button></div>'
+    + '<div class="panel"><h2>Điều khoản &amp; Chính sách</h2>'
+    + '<p class="meta">Tra cứu nhanh quy định thuê đồ, cọc ' + cfg.deposit + '%, hoàn cọc, hủy đơn, C2C ' + cfg.commission + '% và bảo mật MVP.</p>'
+    + '<div class="chips">'
+    + '<button type="button" data-policy="rental">Giá trần ≤ 5%</button>'
+    + '<button type="button" data-policy="deposit">Cọc ' + cfg.deposit + '%</button>'
+    + '<button type="button" data-policy="late_damage">Hư hỏng / Quá hạn</button>'
+    + '<button type="button" data-policy="c2c">C2C ' + cfg.commission + '%</button>'
+    + '<button type="button" data-policy="privacy">Bảo mật MVP</button>'
+    + '</div></div>'
+    + '</div></div>';
+}
+
+function renderMobileNav() {
+  const navEl = $('#tabs');
+  if (!navEl) return;
+  const cartQty = cart.reduce((n, l) => n + l.qty, 0);
+  const items = role === 'student'
+    ? [
+      ['home', '🏠', 'Trang chủ'],
+      ['rent', '🎒', 'Cho thuê'],
+      ['cart', '🛒', 'Giỏ' + (cartQty ? ' (' + cartQty + ')' : '')],
+      ['orders', '📦', 'Đơn hàng'],
+      ['support', '💬', 'Hỗ trợ']
+    ]
+    : [
+      ['work', '📋', 'Đơn hàng'],
+      ['inventory', '📦', 'Kho'],
+      ['support', '💬', 'Hỗ trợ'],
+      ['settings', '⚙️', 'Cài đặt']
+    ];
+  navEl.innerHTML = items.map(([k, ic, label]) =>
+    '<button type="button" data-mob-tab="' + k + '" class="' + (tab === k ? 'active' : '') + '"><span>' + ic + '</span><small>' + label + '</small></button>'
+  ).join('');
+  navEl.querySelectorAll('[data-mob-tab]').forEach(btn => {
+    btn.onclick = () => {
+      tab = btn.dataset.mobTab;
+      category = 'Tất cả';
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+  });
+}
+
+function renderHeaderMeta() {
+  const cfg = getSettings();
+  const areaEl = $('#areaLabel');
+  const hoursEl = $('#hoursLabel');
+  const profileEl = $('#profileBtn');
+  if (areaEl) areaEl.textContent = '📍 ' + cfg.area;
+  if (hoursEl) hoursEl.textContent = cfg.hours + ' · ' + (cfg.freeShipping ? 'Giao miễn phí' : 'Giao nhanh');
+  if (profileEl && s?.profile) {
+    profileEl.textContent = '✓ ' + s.profile.email.split('@')[0] + ' · ' + Number(s.profile.points || 0) + 'đ';
+    profileEl.title = s.profile.email + ' (' + (s.profile.university || 'ĐHBK Hà Nội') + ')';
+  }
 }
 
 function render() {
   if (!s) return;
   $('#cartCount').textContent = cart.reduce((n, l) => n + l.qty, 0);
+  renderHeaderMeta();
   main.innerHTML = role === 'student'
     ? (tab === 'cart'
       ? cartView()
@@ -391,6 +792,7 @@ function render() {
           ? nav(navItems) + support()
           : home())
     : dashboard();
+  renderMobileNav();
   bind();
 }
 
@@ -401,16 +803,22 @@ function bind() {
   main.querySelectorAll('[data-cat]').forEach(e => {
     e.onclick = () => { category = e.dataset.cat; render(); };
   });
+  main.querySelectorAll('[data-detail]').forEach(e => {
+    e.onclick = () => openProductModal(e.dataset.detail);
+  });
   main.querySelectorAll('[data-add]').forEach(e => {
+    e.onclick = () => addToCart(e.dataset.add);
+  });
+  main.querySelectorAll('[data-policy]').forEach(e => {
+    e.onclick = () => openPolicyModal(e.dataset.policy);
+  });
+  if ($('#heroPolicyBtn')) {
+    $('#heroPolicyBtn').onclick = () => openPolicyModal('deposit');
+  }
+  main.querySelectorAll('[data-inquire]').forEach(e => {
     e.onclick = () => {
-      const p = s.catalog.find(p => p.id === e.dataset.add);
-      const old = cart.find(l => l.id === p.id);
-      if (old) {
-        if (old.qty < getStock(p)) old.qty++;
-      } else {
-        cart.push({ id: p.id, qty: 1, duration: 1, unit: 'day' });
-      }
-      tab = 'cart';
+      chatDraft = 'Mình quan tâm tin "' + e.dataset.inquire + '" trên Chợ sinh viên BKRent.';
+      tab = 'support';
       render();
     };
   });
@@ -427,6 +835,36 @@ function bind() {
       };
     });
   }
+  if ($('#serviceFile')) {
+    $('#serviceFile').onchange = e => {
+      const f = e.target.files?.[0];
+      attachmentName = f ? `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)` : '';
+      render();
+    };
+  }
+  if ($('#applyPromo')) {
+    $('#applyPromo').onclick = () => {
+      const val = ($('#promoInput')?.value || '').trim().toUpperCase();
+      if (!val) {
+        promoCode = '';
+        render();
+        return;
+      }
+      if (!Object.hasOwn(PROMO_CODES, val)) {
+        toast('Mã ưu đãi không hợp lệ. Thử BKSINHVIEN hoặc CHAOBAN.');
+        return;
+      }
+      promoCode = val;
+      toast('Đã áp mã ' + val);
+      render();
+    };
+  }
+  if ($('#agreeTerms')) {
+    $('#agreeTerms').onchange = e => { agreedTerms = e.target.checked; };
+  }
+  if ($('#cartPolicyLink')) {
+    $('#cartPolicyLink').onclick = () => openPolicyModal('rental');
+  }
   if ($('#gps')) {
     $('#gps').onclick = () => {
       gps = true;
@@ -436,12 +874,27 @@ function bind() {
   }
   if ($('#checkout')) {
     $('#checkout').onclick = async () => {
-      const ok = await act('order', { items: cart, address: $('#address').value, gps, delivery: $('#method').value, notes: $('#notes').value });
+      if (!agreedTerms) {
+        toast('Vui lòng đồng ý với Điều khoản & Chính sách BKRent trước khi đặt đơn.');
+        return;
+      }
+      const ok = await act('order', {
+        items: cart,
+        address: $('#address').value,
+        gps,
+        delivery: $('#method').value,
+        notes: $('#notes').value,
+        promoCode,
+        attachmentName,
+        agreedTerms: true
+      });
       if (ok) {
         cart = [];
+        promoCode = '';
+        attachmentName = '';
         tab = 'orders';
         render();
-        open('<h2>Thanh toán mẫu</h2><div class="qrbox"><b>QR CHUYỂN KHOẢN · DEMO</b><p>Không chứa thông tin ngân hàng, không chuyển tiền thật.</p></div><p>Chuyển sang vai trò Quản trị để xác nhận thanh toán.</p>');
+        open('<h2>Thanh toán mẫu</h2><div class="qrbox"><b>QR CHUYỂN KHOẢN · DEMO</b><p>Không chứa thông tin ngân hàng, không chuyển tiền thật.</p></div><p>Chuyển sang vai trò <b>Quản trị</b> (hoặc mở <b>Kịch bản demo</b>) để xác nhận thanh toán.</p>');
       }
     };
   }
@@ -450,12 +903,43 @@ function bind() {
       const step = e.dataset.step;
       const oid = e.dataset.id;
       const o = s.orders.find(x => x.id === oid);
+      if (step === 'refund') {
+        open(
+          '<h2>Đối soát &amp; hoàn cọc đơn ' + esc(o.id) + '</h2>'
+          + '<p class="meta">Tiền cọc đang giữ: <b>' + money(o.deposit) + '</b></p>'
+          + '<div class="inputs">'
+          + '<label>Kết quả kiểm tra hiện trạng<select id="refundMode"><option value="full">Đồ nguyên vẹn — Hoàn 100% cọc (' + money(o.deposit) + ')</option><option value="deduct">Phát sinh hư hỏng / quá hạn có minh chứng</option></select></label>'
+          + '<div id="deductBox" hidden>'
+          + '<label>Mức khấu trừ có căn cứ (VNĐ)<input id="deduction" type="number" min="0" max="' + o.deposit + '" value="0"></label>'
+          + '<label>Căn cứ đối soát minh chứng<input id="refundNote" placeholder="VD: Quá hạn 2 giờ hoặc thiếu cáp sạc (2 bên đã xác nhận)"></label>'
+          + '</div>'
+          + '<p class="note">Sau khi hoàn tất, tiền cọc được đối soát minh bạch và sinh viên nhận +10 điểm tích lũy.</p>'
+          + '<button type="button" id="refundOk">Xác nhận quyết toán</button>'
+          + '</div>'
+        );
+        $('#refundMode').onchange = ev => {
+          $('#deductBox').hidden = ev.target.value !== 'deduct';
+        };
+        $('#refundOk').onclick = async () => {
+          const isDeduct = $('#refundMode').value === 'deduct';
+          const deduction = isDeduct ? Number($('#deduction').value || 0) : 0;
+          const refundNote = isDeduct ? $('#refundNote').value : 'Đồ nguyên vẹn, hoàn 100% tiền cọc';
+          if (await act('transition', { id: oid, step: 'refund', deduction, refundNote })) {
+            modal.close();
+          }
+        };
+        return;
+      }
       if (['handover', 'return', 'assign'].includes(step)) {
         open(
           '<h2>' + esc(e.textContent) + '</h2>'
           + (step === 'assign'
             ? '<label>Shipper mẫu<select id="shipper"><option>Nguyễn Minh (mẫu)</option><option>Trần An (mẫu)</option></select></label>'
-            : '<p class="note">Dùng ảnh minh chứng giả lập cho buổi chấm, không chụp người hoặc tài liệu thật.</p><label>OTP mẫu<input id="otp" placeholder="Xem mã trong vai trò sinh viên" value="' + esc(o.otp) + '"></label><label><input id="proof" type="checkbox" class="checkInline"> Ghi nhận ảnh minh chứng mẫu</label><label>Ghi chú hiện trạng<input id="proofNote" value="Đủ phụ kiện, tình trạng tốt (mẫu)"></label>')
+            : '<p class="note">Dùng ảnh minh chứng giả lập cho buổi chấm, không chụp người hoặc tài liệu thật.</p>'
+              + (o.highValueCheck && step === 'handover' ? '<p class="note">⚠️ Đơn có tài sản giá trị cao: hãy xác nhận đã đối chiếu Thẻ sinh viên.</p>' : '')
+              + '<label>OTP mẫu<input id="otp" placeholder="Xem mã trong vai trò sinh viên" value="' + esc(o.otp) + '"></label>'
+              + '<label><input id="proof" type="checkbox" class="checkInline" checked> Ghi nhận ảnh minh chứng mẫu</label>'
+              + '<label>Ghi chú hiện trạng<input id="proofNote" value="Đủ phụ kiện, tình trạng tốt (mẫu)"></label>')
           + '<br><button type="button" id="stepOk">Xác nhận</button>'
         );
         $('#stepOk').onclick = async () => {
@@ -479,13 +963,72 @@ function bind() {
   main.querySelectorAll('[data-confirm-appointment]').forEach(e => {
     e.onclick = () => act('appointment_confirm', { id: e.dataset.confirmAppointment });
   });
+  main.querySelectorAll('[data-rate]').forEach(e => {
+    e.onclick = () => {
+      const oid = e.dataset.rate;
+      open(
+        '<h2>Đánh giá giao dịch ' + esc(oid) + '</h2>'
+        + '<div class="inputs">'
+        + '<label>Mức độ hài lòng<select id="rateStars"><option value="5">★★★★★ (5/5 — Rất hài lòng)</option><option value="4">★★★★☆ (4/5 — Tốt)</option><option value="3">★★★☆☆ (3/5 — Bình thường)</option><option value="2">★★☆☆☆ (2/5 — Cần cải thiện)</option><option value="1">★☆☆☆☆ (1/5 — Không hài lòng)</option></select></label>'
+        + '<label>Nhận xét mẫu<textarea id="rateComment" placeholder="VD: Giao nhanh dưới 15 phút, máy tính hoạt động tốt, hoàn cọc rõ ràng."></textarea></label>'
+        + '<button type="button" id="rateOk">Gửi đánh giá</button>'
+        + '</div>'
+      );
+      $('#rateOk').onclick = async () => {
+        if (await act('rate', { id: oid, stars: Number($('#rateStars').value), comment: $('#rateComment').value })) modal.close();
+      };
+    };
+  });
   main.querySelectorAll('[data-approve]').forEach(e => {
     e.onclick = () => act('approve', { id: e.dataset.approve });
   });
+  main.querySelectorAll('[data-resolve-dispute]').forEach(e => {
+    e.onclick = () => {
+      const did = e.dataset.resolveDispute;
+      open('<h2>Xử lý khiếu nại ' + esc(did) + '</h2><div class="inputs"><label>Kết quả xử lý / đối soát<textarea id="resolveNote">Đã đối soát ảnh minh chứng giao–trả và thống nhất phương án với sinh viên.</textarea></label><button type="button" id="resolveOk">Đóng khiếu nại</button></div>');
+      $('#resolveOk').onclick = async () => {
+        if (await act('resolve_dispute', { id: did, resolution: $('#resolveNote').value })) modal.close();
+      };
+    };
+  });
+  if ($('#disputeBtn')) {
+    $('#disputeBtn').onclick = () => {
+      const orderOpts = '<option value="">Không gắn mã đơn</option>' + s.orders.map(o => '<option value="' + esc(o.id) + '">' + esc(o.id) + ' (' + labels[o.status] + ')</option>').join('');
+      open('<h2>Gửi phản ánh / Khiếu nại</h2><div class="inputs"><label>Mã đơn liên quan<select id="disputeOrder">' + orderOpts + '</select></label><label>Nội dung phản ánh<textarea id="disputeReason" placeholder="VD: Cần kiểm tra lại hiện trạng thiết bị hoặc thời gian hoàn cọc..."></textarea></label><button type="button" id="disputeOk">Gửi yêu cầu</button></div>');
+      $('#disputeOk').onclick = async () => {
+        if (await act('dispute', { orderId: $('#disputeOrder').value, reason: $('#disputeReason').value })) modal.close();
+      };
+    };
+  }
+  if ($('#saveSettings')) {
+    $('#saveSettings').onclick = () => act('update_settings', {
+      hours: $('#cfgHours').value,
+      area: $('#cfgArea').value,
+      deliveryTarget: Number($('#cfgTarget').value),
+      deposit: Number($('#cfgDeposit').value),
+      commission: Number($('#cfgCommission').value),
+      freeShipping: $('#cfgFreeShip').checked
+    });
+  }
   if ($('#postBtn')) {
     $('#postBtn').onclick = () => {
-      open('<h2>Đăng tin sinh viên</h2><div class="inputs"><label>Tên sản phẩm<input id="postName"></label><label>Giá (VNĐ)<input id="postPrice" type="number" min="1"></label><label>Hình thức<select id="postKind"><option>Bán</option><option>Cho thuê</option></select></label><button type="button" id="postOK">Gửi duyệt</button></div>');
+      const cfg = getSettings();
+      open(
+        '<h2>Đăng tin sinh viên (C2C)</h2>'
+        + '<div class="inputs">'
+        + '<label>Tên sản phẩm<input id="postName" placeholder="VD: Giáo trình Giải tích 1"></label>'
+        + '<label>Giá (VNĐ)<input id="postPrice" type="number" min="1" placeholder="35000"></label>'
+        + '<label>Hình thức<select id="postKind"><option>Bán</option><option>Cho thuê</option></select></label>'
+        + '<label class="termsBox"><input type="checkbox" id="postAgree" class="checkInline" checked> <span>Tôi cam kết thông tin trung thực và đồng ý với <button type="button" class="linkBtn inlineLink" id="postPolicyLink">Quy chế Chợ sinh viên (phí trung gian ' + cfg.commission + '%)</button>.</span></label>'
+        + '<button type="button" id="postOK">Gửi duyệt</button>'
+        + '</div>'
+      );
+      $('#postPolicyLink').onclick = () => openPolicyModal('c2c');
       $('#postOK').onclick = async () => {
+        if (!$('#postAgree').checked) {
+          toast('Vui lòng đồng ý với Quy chế Chợ sinh viên trước khi đăng tin.');
+          return;
+        }
         if (await act('post', { name: $('#postName').value, price: $('#postPrice').value, kind: $('#postKind').value })) modal.close();
       };
     };
@@ -499,7 +1042,12 @@ function bind() {
     };
   }
   if ($('#sendMsg')) {
-    $('#sendMsg').onclick = () => act('chat', { text: $('#msg').value, role: roles[role] });
+    $('#sendMsg').onclick = async () => {
+      const text = $('#msg').value;
+      if (await act('chat', { text, role: roles[role] })) {
+        chatDraft = '';
+      }
+    };
   }
 }
 
@@ -608,6 +1156,8 @@ $('#reset').onclick = () => {
   $('#fresh').onclick = () => {
     modal.close();
     cart = [];
+    promoCode = '';
+    attachmentName = '';
     tab = 'home';
     role = 'student';
     $('#role').value = role;
@@ -629,6 +1179,12 @@ $('#pwaBannerClose').onclick = () => {
   $('#pwaBanner').hidden = true;
 };
 $('#qrBtn').onclick = () => openQrModal();
+$('#policyBtn')?.addEventListener('click', () => openPolicyModal('rental'));
+$('#profileBtn')?.addEventListener('click', () => openProfileModal());
+$('#demoGuideBtn')?.addEventListener('click', () => openDemoGuideModal());
+document.querySelectorAll('footer [data-policy]').forEach(btn => {
+  btn.addEventListener('click', () => openPolicyModal(btn.dataset.policy));
+});
 
 window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();

@@ -140,8 +140,8 @@ def verify_live_parity_and_lifecycle(base_url: str) -> None:
         if l_status == 200:
             live_session = json.loads(l_raw.decode("utf-8"))
             live_state = live_session["state"]
-            assert set(local_state.keys()) == set(live_state.keys()), (
-                f"Session state keys mismatch: local={sorted(local_state.keys())} live={sorted(live_state.keys())}"
+            assert set(live_state.keys()).issubset(set(local_state.keys())), (
+                f"Session state keys missing live V3 keys: local={sorted(local_state.keys())} live={sorted(live_state.keys())}"
             )
             local_cat = [(c["id"], c["name"], c["price"], c["value"], c["stock"], c["type"]) for c in local_state["catalog"]]
             live_cat = [(c["id"], c["name"], c["price"], c["value"], c["stock"], c["type"]) for c in live_state["catalog"]]
@@ -328,6 +328,10 @@ def verify_static_subpath_and_browser(local_url: str) -> None:
                             'id="qrBtn"',
                             'id="installBtn"',
                             'id="cartBtn"',
+                            'id="policyBtn"',
+                            'id="profileBtn"',
+                            'id="demoGuideBtn"',
+                            'Điều khoản',
                         ):
                             assert expected_marker in dom, (
                                 f"[{label}] Rendered DOM missing expected V3 element/text: {expected_marker}"

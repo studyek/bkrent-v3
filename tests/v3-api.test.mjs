@@ -506,4 +506,85 @@ describe('BKRent V3 Node.js + SQLite acceptance & lifecycle tests', () => {
     });
     assert.equal(stale.res.status, 409);
   });
+
+  it('supports student email verification, promo codes, high-value check, deduction settlement, rating, disputes, and admin settings', async () => {
+    const { json: session } = await apiJson(baseUrl, '/api/v2/session', { method: 'POST' });
+    const id = session.id;
+    let version = session.version;
+
+    const act = async (action, data, expectedStatus = 200) => {
+      const r = await apiJson(baseUrl, `/api/v2/session/${id}`, {
+        method: 'POST',
+        body: { version, action, data },
+      });
+      assert.equal(r.res.status, expectedStatus, `Action ${action} failed: ${r.text}`);
+      if (expectedStatus === 200) version = r.json.version;
+      return r;
+    };
+
+    // Student email verification rejects non-.edu.vn and accepts HUST/NEU/HUCE .edu.vn
+    await act('verify_profile', { email: 'user@gmail.com' }, 400);
+    const verified = await act('verify_profile', { email: 'phong.ph2417522@sis.hust.edu.vn' });
+    assert.equal(verified.json.state.profile.email, 'phong.ph2417522@sis.hust.edu.vn');
+    assert.equal(verified.json.state.profile.verified, true);
+
+    // Admin settings update (rejects out-of-bounds deposit, accepts valid settings)
+    await act('update_settings', { hours: '06:45 – 21:00', area: 'Quanh BK', deliveryTarget: 15, deposit: 95, commission: 10, freeShipping: true }, 400);
+    const updatedCfg = await act('update_settings', { hours: '06:45 – 21:00', area: 'Quanh ĐHBK Hà Nội', deliveryTarget: 12, deposit: 50, commission: 10, freeShipping: true });
+    assert.equal(updatedCfg.json.state.settings.deliveryTarget, 12);
+
+    // Order with invalid promo -> 400; valid promo BKSINHVIEN + high-value Laptop (CN02) + service attachment -> 200
+    await act('order', { items: [{ id: 'HT01', qty: 1, duration: 1, unit: 'day' }], promoCode: 'INVALID99' }, 400);
+    const ordered = await act('order', {
+      items: [
+        { id: 'CN02', qty: 1, duration: 1, unit: 'day' },
+        { id: 'DV02', qty: 1, duration: 1, unit: 'day' },
+      ],
+      address: 'Thư viện Tạ Quang Bửu',
+      promoCode: 'BKSINHVIEN',
+      attachmentName: 'Bao_cao_CH2021.docx (240 KB)',
+      agreedTerms: true,
+    });
+    const order = ordered.json.state.orders[0];
+    assert.equal(order.highValueCheck, true);
+    assert.equal(order.promoCode, 'BKSINHVIEN');
+    assert.ok(order.discount > 0 && order.total < order.subtotal);
+    assert.equal(order.attachmentName, 'Bao_cao_CH2021.docx (240 KB)');
+    assert.ok(order.termsAcceptedAt);
+
+    // Advance to returned
+    await act('transition', { id: order.id, step: 'confirm' });
+    await act('transition', { id: order.id, step: 'prepare' });
+    await act('transition', { id: order.id, step: 'assign', shipper: 'Nguyễn Minh (mẫu)' });
+    await act('transition', { id: order.id, step: 'dispatch' });
+    await act('transition', { id: order.id, step: 'handover', otp: order.otp, proof: true });
+    await act('transition', { id: order.id, step: 'return', otp: order.otp, proof: true });
+
+    // Refund deduction validation: missing reason -> 400; > deposit -> 400; valid deduction -> 200 + +10 points
+    await act('transition', { id: order.id, step: 'refund', deduction: 50000, refundNote: '' }, 400);
+    await act('transition', { id: order.id, step: 'refund', deduction: order.deposit + 1000, refundNote: 'Quá mức' }, 400);
+    const settled = await act('transition', {
+      id: order.id,
+      step: 'refund',
+      deduction: 20000,
+      refundNote: 'Quá hạn 2 giờ (2 bên đã xác nhận)',
+    });
+    const doneOrder = settled.json.state.orders[0];
+    assert.equal(doneOrder.status, 'completed');
+    assert.equal(doneOrder.settlement.deduction, 20000);
+    assert.equal(doneOrder.settlement.refunded, doneOrder.deposit - 20000);
+    assert.equal(settled.json.state.profile.points, 130);
+
+    // Rating 1-5 stars
+    await act('rate', { id: order.id, stars: 6, comment: 'Bad' }, 400);
+    const rated = await act('rate', { id: order.id, stars: 5, comment: 'Giao nhanh và minh bạch!' });
+    assert.equal(rated.json.state.orders[0].rating.stars, 5);
+
+    // Disputes open & resolve
+    const openedDispute = await act('dispute', { orderId: order.id, reason: 'Kiểm tra lại mức phụ phí quá hạn' });
+    const dispute = openedDispute.json.state.disputes[0];
+    assert.equal(dispute.status, 'open');
+    const resolved = await act('resolve_dispute', { id: dispute.id, resolution: 'Đã đối soát ảnh minh chứng' });
+    assert.equal(resolved.json.state.disputes[0].status, 'resolved');
+  });
 });

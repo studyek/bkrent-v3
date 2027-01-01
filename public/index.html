@@ -26,9 +26,11 @@
       <button id="cartBtn" class="outline" type="button">Giỏ hàng <b id="cartCount">0</b></button>
     </div>
     <div class="sub wrap">
-      <b>📍 Quanh Bách Khoa Hà Nội</b>
-      <span>06:45–21:00 · Giao miễn phí</span>
+      <b id="areaLabel">📍 Quanh Bách Khoa Hà Nội</b>
+      <span id="hoursLabel">06:45–21:00 · Giao miễn phí</span>
       <span class="spacer"></span>
+      <button id="profileBtn" class="outline profileBtn" type="button">✓ Tài khoản SV</button>
+      <button id="policyBtn" class="outline installBtn" type="button">📜 Điều khoản</button>
       <button id="installBtn" class="outline installBtn" type="button">📲 Cài app</button>
       <button id="switchMode" class="mode" type="button">Chế độ demo</button>
       <select id="role" aria-label="Chọn vai trò">
@@ -43,6 +45,7 @@
   <div class="demoBar">
     <div class="wrap">
       <span id="runtimeLabel">Phiên minh chứng MVP · Dữ liệu mẫu, không chuyển tiền hoặc nhập dữ liệu cá nhân thật.</span>
+      <button id="demoGuideBtn" type="button">Kịch bản demo</button>
       <button id="qrBtn" type="button">Mã QR</button>
       <button id="share" type="button">Chia sẻ phiên</button>
       <button id="reset" type="button">Phiên mới</button>
@@ -56,9 +59,35 @@
     </div>
   </div>
   <main class="wrap" id="main"><p>Đang khởi tạo phiên BKRent V3...</p></main>
-  <nav class="mobileNav" id="tabs"></nav>
+  <nav class="mobileNav" id="tabs" aria-label="Điều hướng di động"></nav>
   <dialog id="modal"><div id="modalBody"></div></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
-  <footer class="wrap"><strong>BKRent</strong> · MVP V3 · <a href="./v1.html">Phiên bản cũ</a> · <a href="./v1.html?quay=1">Quầy V1</a></footer>
+  <footer class="siteFooter">
+    <div class="wrap footerGrid">
+      <div>
+        <strong>BKRent · Sàn tiện ích sinh viên ĐHBK Hà Nội</strong>
+        <p class="meta">Slogan: <i>"BKRent tới – Cứu cánh mọi cuộc chơi!"</i></p>
+        <p class="meta">Dự án học phần CH2021 (Đổi mới sáng tạo và Khởi nghiệp) · Nhóm 1 · Phiên bản minh chứng MVP V3.</p>
+      </div>
+      <div>
+        <b>Điều khoản &amp; Chính sách</b>
+        <div class="footerLinks">
+          <button type="button" class="linkBtn" data-policy="rental">Điều khoản thuê &amp; giá trần</button>
+          <button type="button" class="linkBtn" data-policy="deposit">Chính sách cọc 50% &amp; hoàn cọc</button>
+          <button type="button" class="linkBtn" data-policy="late_damage">Hủy đơn, quá hạn &amp; hư hỏng</button>
+          <button type="button" class="linkBtn" data-policy="c2c">Quy chế Chợ sinh viên (C2C)</button>
+          <button type="button" class="linkBtn" data-policy="service_doc">Quy định dịch vụ tài liệu</button>
+          <button type="button" class="linkBtn" data-policy="privacy">Bảo mật &amp; Miễn trừ MVP</button>
+        </div>
+      </div>
+      <div>
+        <b>Hỗ trợ &amp; Truy cập nhanh</b>
+        <p class="meta">Giờ phục vụ: 06:45 – 21:00 (hàng ngày)</p>
+        <p class="meta">Email mẫu: hotro.bkrent@hust.edu.vn</p>
+        <p class="meta">Hotline mẫu: 024-xxxx-xxxx (Demo)</p>
+        <p class="meta"><a href="./v1.html">Phiên bản cũ (V1)</a> · <a href="./v1.html?quay=1">Quầy V1</a></p>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

@@ -15,11 +15,27 @@ export const PRODUCT_CATALOG = [
   { id: 'SV02', name: 'Arduino Uno R3', category: 'Chợ sinh viên', icon: '🔌', value: 180000, price: 180000, stock: 1, type: 'sale' }
 ];
 
+export const PROMO_CODES = {
+  BKSINHVIEN: { code: 'BKSINHVIEN', type: 'percent', value: 10, maxDiscount: 20000, label: 'Giảm 10% phí thuê/dịch vụ (tối đa 20.000đ)' },
+  CHAOBAN: { code: 'CHAOBAN', type: 'fixed', value: 5000, maxDiscount: 5000, label: 'Giảm trực tiếp 5.000đ đơn đầu tiên' }
+};
+
+export const HIGH_VALUE_THRESHOLD = 1000000;
+
 const CLOSED_STATUSES = new Set(['returned', 'completed', 'cancelled']);
 const VALID_UNITS = new Set(['hour', 'day', 'week']);
+const UNIVERSITY_EMAIL_RE = /^[a-z0-9._%+-]+@([a-z0-9-]+\.)*edu\.vn$/i;
 
 function clean(value, maxLen = 500) {
   return typeof value === 'string' ? value.trim().slice(0, maxLen) : '';
+}
+
+function inferUniversity(email) {
+  const lower = String(email || '').toLowerCase();
+  if (lower.endsWith('hust.edu.vn')) return 'Đại học Bách khoa Hà Nội';
+  if (lower.endsWith('neu.edu.vn')) return 'Đại học Kinh tế Quốc dân';
+  if (lower.endsWith('huce.edu.vn')) return 'Đại học Xây dựng Hà Nội';
+  return 'Trường đại học được hỗ trợ (.edu.vn)';
 }
 
 function randomDigits(length) {
@@ -33,6 +49,19 @@ function randomDigits(length) {
   return out;
 }
 
+export function calculatePromoDiscount(subtotal, rawCode) {
+  const code = clean(rawCode, 32).toUpperCase();
+  if (!code || !Object.hasOwn(PROMO_CODES, code)) {
+    return { code: '', discount: 0, valid: !code };
+  }
+  const promo = PROMO_CODES[code];
+  const raw = promo.type === 'percent'
+    ? Math.floor((subtotal * promo.value) / 100 / 100) * 100
+    : promo.value;
+  const discount = Math.max(0, Math.min(subtotal, promo.maxDiscount, raw));
+  return { code: promo.code, discount, valid: true };
+}
+
 export function createInitialState() {
   return {
     catalog: PRODUCT_CATALOG.map(p => ({ ...p })),
@@ -40,7 +69,13 @@ export function createInitialState() {
     posts: [],
     requests: [],
     messages: [],
-    profile: { email: 'sinhvien.demo@hust.edu.vn', verified: true },
+    disputes: [],
+    profile: {
+      email: 'sinhvien.demo@hust.edu.vn',
+      university: 'Đại học Bách khoa Hà Nội',
+      verified: true,
+      points: 120
+    },
     settings: {
       hours: '06:45 – 21:00',
       area: 'Quanh Đại học Bách khoa Hà Nội',
@@ -81,6 +116,28 @@ export function applyV3Action(state, action, data = {}, now = new Date().toISOSt
   }
   const payload = data && typeof data === 'object' ? data : {};
   const next = structuredClone(state);
+  if (!Array.isArray(next.disputes)) next.disputes = [];
+  if (!next.profile || typeof next.profile !== 'object') {
+    next.profile = { email: 'sinhvien.demo@hust.edu.vn', university: 'Đại học Bách khoa Hà Nội', verified: true, points: 120 };
+  }
+  if (typeof next.profile.points !== 'number') next.profile.points = 120;
+  const depositRate = (Number(next.settings?.deposit) > 0 ? Number(next.settings.deposit) : 50) / 100;
+
+  if (action === 'verify_profile') {
+    const email = clean(payload.email, 120).toLowerCase();
+    if (!email || !UNIVERSITY_EMAIL_RE.test(email)) {
+      return { ok: false, status: 400, error: 'Vui lòng dùng email sinh viên có đuôi .edu.vn (VD: ten@sis.hust.edu.vn)' };
+    }
+    const university = inferUniversity(email);
+    next.profile = {
+      ...next.profile,
+      email,
+      university,
+      verified: true
+    };
+    next.audit.unshift({ time: now, msg: `Xác thực email SV ${email} (${university})` });
+    return { ok: true, state: next };
+  }
 
   if (action === 'order') {
     const items = Array.isArray(payload.items) ? payload.items : [];
@@ -90,6 +147,7 @@ export function applyV3Action(state, action, data = {}, now = new Date().toISOSt
 
     const requestedById = new Map();
     const normalizedLines = [];
+    let highValueCheck = false;
 
     for (const raw of items) {
       if (!raw || typeof raw !== 'object') {
@@ -112,9 +170,10 @@ export function applyV3Action(state, action, data = {}, now = new Date().toISOSt
         return { ok: false, status: 400, error: 'Thời lượng phải từ 1 đến 720' };
       }
 
+      if (p.value >= HIGH_VALUE_THRESHOLD) highValueCheck = true;
       requestedById.set(p.id, (requestedById.get(p.id) || 0) + qty);
       const fee = calculateLineFee(p, qty, duration, unit);
-      const deposit = p.type === 'rent' ? Math.round(p.value * 0.5) * qty : 0;
+      const deposit = p.type === 'rent' ? Math.round(p.value * depositRate) * qty : 0;
       normalizedLines.push({
         id: p.id,
         name: p.name,
@@ -134,7 +193,12 @@ export function applyV3Action(state, action, data = {}, now = new Date().toISOSt
       }
     }
 
-    const total = normalizedLines.reduce((sum, l) => sum + l.fee, 0);
+    const subtotal = normalizedLines.reduce((sum, l) => sum + l.fee, 0);
+    const promo = calculatePromoDiscount(subtotal, payload.promoCode);
+    if (!promo.valid) {
+      return { ok: false, status: 400, error: 'Mã ưu đãi không hợp lệ (thử BKSINHVIEN hoặc CHAOBAN)' };
+    }
+    const total = Math.max(0, subtotal - promo.discount);
     const deposit = normalizedLines.reduce((sum, l) => sum + l.deposit, 0);
     let orderId = 'BK' + randomDigits(7);
     const existingIds = new Set(next.orders.map(o => o.id));
@@ -142,9 +206,13 @@ export function applyV3Action(state, action, data = {}, now = new Date().toISOSt
       orderId = 'BK' + randomDigits(7);
     }
 
+    const attachmentName = clean(payload.attachmentName, 180);
     const order = {
       id: orderId,
       lines: normalizedLines,
+      subtotal,
+      discount: promo.discount,
+      promoCode: promo.code,
       total,
       deposit,
       status: 'awaiting_payment',
@@ -152,16 +220,24 @@ export function applyV3Action(state, action, data = {}, now = new Date().toISOSt
       gps: Boolean(payload.gps),
       delivery: payload.delivery === 'pickup' ? 'pickup' : 'ship',
       created: now,
-      history: [{ time: now, msg: 'Tạo đơn' }],
+      history: [{
+        time: now,
+        msg: 'Tạo đơn' + (promo.code ? ` (áp mã ${promo.code})` : '') + (highValueCheck ? ' · Cần đối chiếu thẻ SV' : '')
+      }],
       otp: randomDigits(6),
       shipper: '',
       appointment: null,
       proofs: [],
-      notes: clean(payload.notes, 500)
+      notes: clean(payload.notes, 500),
+      attachmentName,
+      highValueCheck,
+      termsAcceptedAt: payload.agreedTerms === false ? null : now,
+      settlement: null,
+      rating: null
     };
 
     next.orders.unshift(order);
-    next.audit.unshift({ time: now, msg: 'Tạo ' + orderId });
+    next.audit.unshift({ time: now, msg: 'Tạo ' + orderId + (promo.code ? ` (mã ${promo.code})` : '') });
     return { ok: true, state: next };
   }
 
@@ -212,9 +288,32 @@ export function applyV3Action(state, action, data = {}, now = new Date().toISOSt
       }
     }
 
+    let historyMsg = rule.msg;
+    let auditMsg = rule.audit;
+    if (step === 'refund') {
+      const rawDeduction = payload.deduction === undefined || payload.deduction === '' ? 0 : Number(payload.deduction);
+      if (!Number.isFinite(rawDeduction) || rawDeduction < 0 || rawDeduction > order.deposit) {
+        return { ok: false, status: 400, error: 'Mức khấu trừ phải nằm trong khoảng 0 đến tiền cọc của đơn' };
+      }
+      const deduction = Math.round(rawDeduction);
+      const refunded = order.deposit - deduction;
+      const refundNote = clean(payload.refundNote, 300) || (deduction > 0 ? 'Khấu trừ theo đối soát minh chứng hai bên' : 'Đồ nguyên vẹn, hoàn 100% tiền cọc');
+      if (deduction > 0 && !clean(payload.refundNote, 300)) {
+        return { ok: false, status: 400, error: 'Khi khấu trừ cọc cần ghi rõ căn cứ/lý do đối soát' };
+      }
+      order.settlement = { refunded, deduction, note: refundNote, time: now };
+      next.profile.points = (Number(next.profile.points) || 0) + 10;
+      historyMsg = deduction > 0
+        ? `Quyết toán: hoàn cọc ${refunded.toLocaleString('vi-VN')}đ, khấu trừ ${deduction.toLocaleString('vi-VN')}đ (${refundNote})`
+        : `Đã quyết toán & hoàn 100% cọc (${refunded.toLocaleString('vi-VN')}đ) · +10 điểm BKRent`;
+      auditMsg = deduction > 0
+        ? `Hoàn tất ${order.id} (khấu trừ ${deduction.toLocaleString('vi-VN')}đ)`
+        : `Hoàn tất ${order.id} (hoàn đủ cọc)`;
+    }
+
     order.status = rule.to;
-    order.history.push({ time: now, msg: rule.msg });
-    next.audit.unshift({ time: now, msg: rule.audit });
+    order.history.push({ time: now, msg: historyMsg });
+    next.audit.unshift({ time: now, msg: auditMsg });
     return { ok: true, state: next };
   }
 
@@ -242,6 +341,80 @@ export function applyV3Action(state, action, data = {}, now = new Date().toISOSt
     order.appointment.confirmed = true;
     order.history.push({ time: now, msg: 'Sinh viên xác nhận lịch trả' });
     next.audit.unshift({ time: now, msg: 'Xác nhận hẹn trả ' + order.id });
+    return { ok: true, state: next };
+  }
+
+  if (action === 'rate') {
+    const order = next.orders.find(o => o.id === payload.id);
+    if (!order || order.status !== 'completed') {
+      return { ok: false, status: 400, error: 'Chỉ đánh giá được đơn hàng đã hoàn tất' };
+    }
+    const stars = Number(payload.stars);
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+      return { ok: false, status: 400, error: 'Số sao đánh giá phải từ 1 đến 5' };
+    }
+    const comment = clean(payload.comment, 300);
+    order.rating = { stars, comment, time: now };
+    order.history.push({ time: now, msg: `Sinh viên đánh giá ${stars}/5 sao` });
+    next.audit.unshift({ time: now, msg: `Đánh giá ${order.id}: ${stars}/5⭐` });
+    return { ok: true, state: next };
+  }
+
+  if (action === 'dispute') {
+    const reason = clean(payload.reason, 400);
+    const orderId = clean(payload.orderId, 40);
+    if (!reason) {
+      return { ok: false, status: 400, error: 'Vui lòng nhập nội dung phản ánh / khiếu nại' };
+    }
+    const dispute = {
+      id: 'KN' + randomDigits(5),
+      orderId,
+      reason,
+      status: 'open',
+      resolution: '',
+      created: now
+    };
+    next.disputes.unshift(dispute);
+    next.audit.unshift({ time: now, msg: `Mở khiếu nại ${dispute.id}` + (orderId ? ` (${orderId})` : '') });
+    return { ok: true, state: next };
+  }
+
+  if (action === 'resolve_dispute') {
+    const dispute = next.disputes.find(d => d.id === payload.id);
+    if (!dispute) {
+      return { ok: false, status: 400, error: 'Không tìm thấy khiếu nại' };
+    }
+    if (dispute.status === 'resolved') {
+      return { ok: false, status: 400, error: 'Khiếu nại này đã được xử lý' };
+    }
+    dispute.status = 'resolved';
+    dispute.resolution = clean(payload.resolution, 300) || 'Đã đối soát minh chứng và thống nhất xử lý với sinh viên';
+    dispute.resolvedAt = now;
+    next.audit.unshift({ time: now, msg: `Đóng khiếu nại ${dispute.id}` });
+    return { ok: true, state: next };
+  }
+
+  if (action === 'update_settings') {
+    const hours = clean(payload.hours, 60);
+    const area = clean(payload.area, 120);
+    const deliveryTarget = Number(payload.deliveryTarget);
+    const deposit = Number(payload.deposit);
+    const commission = Number(payload.commission);
+    const freeShipping = Boolean(payload.freeShipping);
+    if (!hours || !area) {
+      return { ok: false, status: 400, error: 'Cần nhập giờ hoạt động và khu vực phục vụ' };
+    }
+    if (!Number.isInteger(deliveryTarget) || deliveryTarget < 5 || deliveryTarget > 60) {
+      return { ok: false, status: 400, error: 'Mục tiêu giao hàng phải từ 5 đến 60 phút' };
+    }
+    if (!Number.isInteger(deposit) || deposit < 10 || deposit > 80) {
+      return { ok: false, status: 400, error: 'Tỷ lệ đặt cọc phải từ 10% đến 80%' };
+    }
+    if (!Number.isInteger(commission) || commission < 0 || commission > 30) {
+      return { ok: false, status: 400, error: 'Phí trung gian C2C phải từ 0% đến 30%' };
+    }
+    next.settings = { hours, area, freeShipping, deliveryTarget, deposit, commission };
+    next.audit.unshift({ time: now, msg: `Cập nhật tham số: cọc ${deposit}%, C2C ${commission}%, giao <${deliveryTarget}p` });
     return { ok: true, state: next };
   }
 
