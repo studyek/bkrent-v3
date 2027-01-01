@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bkrent-v3-shell-3';
+const CACHE_NAME = 'bkrent-v3-shell-4';
 const base = new URL('./', self.registration.scope).pathname;
 const PRECACHE = [
   base,

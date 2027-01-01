@@ -174,11 +174,7 @@ function localAct(sessionId, expectedVersion, action, data) {
 }
 
 function updateRuntimeLabel() {
-  const label = $('#runtimeLabel');
-  if (!label) return;
-  label.textContent = localMode
-    ? 'Chế độ demo trình duyệt (GitHub Pages / Offline) · Dữ liệu lưu trên thiết bị, không tiền thật.'
-    : 'Phiên minh chứng MVP · Dữ liệu mẫu đồng bộ SQLite cục bộ, không chuyển tiền hoặc nhập dữ liệu cá nhân thật.';
+  // Đã ẩn dòng thông báo chế độ demo theo yêu cầu giao diện sản phẩm.
 }
 
 function toast(t) {
@@ -305,65 +301,66 @@ function getPolicySections() {
     {
       key: 'rental',
       title: 'Thuê & giá trần',
-      heading: '1. Điều khoản thuê đồ & chính sách giá trần',
+      heading: '1. Điều khoản thuê đồ & Chính sách giá trần',
       points: [
-        'Giá thuê theo ngày luôn được giới hạn không vượt quá 5% giá trị tham chiếu sản phẩm (hỗ trợ chọn thuê theo giờ, ngày hoặc tuần).',
-        `Phạm vi thí điểm: ${cfg.area}; giờ phục vụ ${cfg.hours}; ${cfg.freeShipping ? 'miễn phí vận chuyển' : 'tính phí giao hàng theo cấu hình'} với mục tiêu giao hỏa tốc dưới ${cfg.deliveryTarget} phút khi còn hàng.`,
-        'Đơn hàng ở trạng thái Chờ xác nhận, Đã xác nhận, Đã soạn hoặc Đang giao sẽ tự động giữ tồn kho để tránh đặt trùng.',
-        'Khách hàng có thể chọn Giao tận nơi (kèm địa chỉ/GPS) hoặc Tự đến điểm tập kết BKRent gần trường.'
+        'Giá thuê theo ngày luôn được cam kết không vượt quá 5% giá trị tham chiếu của sản phẩm; khách hàng có thể linh hoạt chọn gói thuê theo giờ, ngày hoặc tuần.',
+        `Khu vực phục vụ: ${cfg.area}; khung giờ hoạt động ${cfg.hours} hàng ngày; ${cfg.freeShipping ? 'miễn phí vận chuyển trong khu vực áp dụng' : 'phí giao hàng hiển thị công khai trước khi đặt'} với cam kết giao hỏa tốc mục tiêu dưới ${cfg.deliveryTarget} phút khi còn hàng.`,
+        'Ngay khi đơn hàng được xác nhận, hệ thống tự động giữ tồn kho tương ứng để đảm bảo đúng sản phẩm và số lượng cho khách hàng.',
+        'Khách hàng có thể lựa chọn giao tận nơi (gửi địa chỉ hoặc vị trí GPS) hoặc nhận trực tiếp tại điểm tập kết BKRent gần trường.'
       ]
     },
     {
       key: 'deposit',
       title: 'Cọc & hoàn cọc',
-      heading: `2. Chính sách đặt cọc ${cfg.deposit}% & hoàn cọc minh bạch`,
+      heading: `2. Chính sách đặt cọc ${cfg.deposit}% & Hoàn cọc minh bạch`,
       points: [
-        `Mức đặt cọc áp dụng cho đồ thuê là ${cfg.deposit}% giá trị tham chiếu sản phẩm; tiền cọc được quản lý tách biệt, không hạch toán vào doanh thu.`,
-        'Khi giao và thu hồi đồ, nhân viên giao nhận đối chiếu mã OTP và ghi nhận ảnh minh chứng tình trạng vật dụng lên hệ thống tập trung.',
-        'Địa điểm và thời gian trả đồ do hai bên thỏa thuận trực tiếp, shipper cập nhật lên hệ thống và sinh viên xác nhận để đảm bảo minh bạch.',
-        'Sau khi kiểm tra đồ nguyên vẹn, BKRent hoàn lại 100% tiền cọc và cộng +10 điểm tích lũy cho mỗi đơn hoàn tất.'
+        `Mức đặt cọc áp dụng đối với dịch vụ thuê đồ là ${cfg.deposit}% giá trị tham chiếu sản phẩm. Tiền cọc được BKRent quản lý tách biệt hoàn toàn với doanh thu và chỉ dùng làm tài sản bảo đảm cho giao dịch thuê.`,
+        'Tại thời điểm bàn giao và thu hồi, nhân viên giao nhận cùng khách hàng đối chiếu mã xác nhận OTP và chụp ảnh minh chứng tình trạng thiết bị lưu tập trung trên hệ thống.',
+        'Thời gian và địa điểm trả đồ do hai bên thống nhất trực tiếp; nhân viên giao nhận cập nhật lịch hẹn lên hệ thống để khách hàng xác nhận và theo dõi đồng bộ.',
+        'Ngay sau khi kiểm tra sản phẩm nguyên vẹn, BKRent hoàn trả 100% tiền cọc qua tài khoản thanh toán ban đầu và cộng +10 điểm tích lũy thành viên cho mỗi đơn hàng hoàn tất.'
       ]
     },
     {
       key: 'late_damage',
       title: 'Hủy, quá hạn & hư hỏng',
-      heading: '3. Hủy đơn, trả quá hạn & xử lý hư hỏng/thất lạc',
+      heading: '3. Chính sách hủy đơn, trả quá hạn & Xử lý hư hỏng',
       points: [
-        'Hủy đơn miễn phí khi đơn chưa xuất kho (trạng thái Chờ xác nhận). Nếu hủy sau khi đã soạn hàng/xuất kho, có thể phát sinh chi phí xử lý theo thỏa thuận.',
-        'Trả quá hạn: hệ thống hỗ trợ nhắc trước hạn trả; thời gian vượt hạn được tính phụ phí theo đơn giá niêm yết thay vì phạt tùy tiện.',
-        'Hư hỏng hoặc mất phụ kiện: hai bên đối chiếu ảnh minh chứng lúc bàn giao và lúc thu hồi để xác định mức bồi hoàn có căn cứ trước khi khấu trừ từ tiền cọc — không mặc định trừ toàn bộ cọc.',
-        'Nếu phát sinh tranh chấp, sinh viên có thể mở yêu cầu Khiếu nại ngay tại mục Hỗ trợ để quản trị viên đối soát lịch sử đơn.'
+        'Hủy đơn miễn phí 100% trước khi đơn hàng được xuất kho (khi đơn ở trạng thái Chờ xác nhận). Trường hợp hủy sau khi đã soạn hàng hoặc đang giao, phí xử lý phát sinh sẽ được thông báo rõ trước khi xác nhận.',
+        'Trả đồ quá hạn: hệ thống gửi nhắc hạn trước thời điểm trả; thời gian vượt hạn được tính phụ phí minh bạch theo đơn giá thuê niêm yết tương ứng với khung giờ/ngày phát sinh.',
+        'Hư hỏng, thiếu phụ kiện hoặc thất lạc: BKRent căn cứ vào ảnh minh chứng bàn giao – thu hồi để xác định mức bồi hoàn thực tế. Hai bên thống nhất xác nhận khoản khấu trừ có căn cứ trước khi hoàn phần cọc còn lại; BKRent không mặc định trừ toàn bộ tiền cọc.',
+        'Mọi phản ánh hoặc tranh chấp đều được tiếp nhận tại mục Hỗ trợ và xử lý dựa trên dữ liệu lịch sử đơn, OTP và ảnh minh chứng lưu trên hệ thống.'
       ]
     },
     {
       key: 'c2c',
       title: 'Chợ sinh viên C2C',
-      heading: `4. Quy chế Chợ sinh viên (C2C) & phí trung gian ${cfg.commission}%`,
+      heading: `4. Quy chế Chợ sinh viên (C2C) & Phí trung gian ${cfg.commission}%`,
       points: [
-        'Sinh viên có thể đăng tin bán hoặc cho thuê vật dụng nhàn rỗi; mọi tin đăng đều được BKRent kiểm duyệt trước khi hiển thị công khai.',
-        `BKRent đóng vai trò trung gian: hỗ trợ đối chiếu danh tính, điều phối giao nhận, giữ cọc ${cfg.deposit}% cho đơn thuê và xử lý khiếu nại.`,
-        `Phí trung gian dự kiến là ${cfg.commission}% trên giá trị giao dịch thành công (không tính phí trung gian trên khoản tiền cọc hoàn trả).`,
-        'Người đăng tin cam kết cung cấp thông tin trung thực về tình trạng vật dụng và không đăng mặt hàng cấm/vi phạm quy định nhà trường.'
+        'Sinh viên có thể đăng tin bán hoặc cho thuê các vật dụng học tập, thiết bị cá nhân không sử dụng thường xuyên. Mọi tin đăng đều qua quy trình kiểm duyệt của BKRent trước khi hiển thị công khai.',
+        `BKRent đóng vai trò đơn vị trung gian đảm bảo an toàn giao dịch: đối chiếu danh tính người tham gia, điều phối giao nhận, giữ cọc ${cfg.deposit}% đối với đơn thuê và hỗ trợ giải quyết khiếu nại.`,
+        `Phí dịch vụ trung gian áp dụng là ${cfg.commission}% trên giá trị giao dịch thành công (không tính phí trung gian trên khoản tiền cọc hoàn trả).`,
+        'Người đăng tin chịu trách nhiệm cung cấp thông tin trung thực về tình trạng vật dụng, nguồn gốc hợp pháp và tuân thủ nội quy nhà trường.'
       ]
     },
     {
       key: 'service_doc',
       title: 'Dịch vụ tài liệu',
-      heading: '5. Quy định dịch vụ in hộ & chuẩn hóa định dạng Word',
+      heading: '5. Quy định dịch vụ in ấn & Chuẩn hóa định dạng tài liệu',
       points: [
-        'BKRent cung cấp dịch vụ in ấn, photocopy, scan, đóng quyển và chuẩn hóa bố cục/định dạng báo cáo Word, slide thuyết trình theo bảng giá cơ bản (báo giá riêng cho yêu cầu phức tạp).',
-        'Cam kết liêm chính học thuật: BKRent chỉ hỗ trợ trình bày, định dạng và in ấn trên nội dung do sinh viên tự soạn; tuyệt đối không nhận làm hộ bài tập, đồ án hay bài kiểm tra.',
-        'Tệp tài liệu chỉ được dùng cho mục đích in ấn/định dạng và không chia sẻ cho bên thứ ba.'
+        'BKRent cung cấp dịch vụ in hộ, photocopy, scan, đóng quyển và chuẩn hóa định dạng báo cáo Word, bài thuyết trình theo bảng giá niêm yết (báo giá trước khi thực hiện đối với yêu cầu phức tạp).',
+        'Cam kết liêm chính học thuật: BKRent chỉ tiếp nhận in ấn và căn chỉnh hình thức trình bày trên tài liệu do sinh viên tự biên soạn; từ chối mọi yêu cầu làm hộ bài tập, đồ án hoặc bài thi.',
+        'Tệp tài liệu khách hàng gửi lên chỉ phục vụ trực tiếp cho đơn dịch vụ tương ứng và được xóa định kỳ sau khi hoàn tất bàn giao.'
       ]
     },
     {
       key: 'privacy',
-      title: 'Bảo mật & MVP',
-      heading: '6. Xác thực sinh viên, bảo mật & miễn trừ phiên bản MVP',
+      title: 'Bảo mật dữ liệu',
+      heading: '6. Xác thực tài khoản & Chính sách bảo mật thông tin',
       points: [
-        'Tài khoản ưu tiên xác thực bằng email sinh viên trường đại học (.edu.vn); với tài sản giá trị cao (từ 1.000.000đ như Laptop), nhân viên kiểm tra trực tiếp thẻ sinh viên khi bàn giao.',
-        'Để giảm thiểu rủi ro dữ liệu cá nhân, hệ thống không yêu cầu tải lên ảnh CCCD hoặc lưu thông tin ngân hàng nhạy cảm trong giai đoạn MVP.',
-        'Miễn trừ bản trình diễn MVP: Website hiện tại phục vụ thuyết trình và kiểm chứng quy trình học phần CH2021 (Nhóm 1 – ĐHBK Hà Nội). Mọi giá trị thanh toán QR, GPS, OTP và ảnh minh chứng đều là dữ liệu mẫu, không phát sinh giao dịch tiền thật.'
+        'Người dùng xác thực tài khoản bằng email sinh viên chính thức của các trường đại học được hỗ trợ (.edu.vn). Đối với tài sản giá trị cao (từ 1.000.000đ như laptop, thiết bị chuyên dụng), nhân viên giao nhận đối chiếu trực tiếp thẻ sinh viên khi bàn giao.',
+        'BKRent tuân thủ nguyên tắc tối giản dữ liệu cá nhân: không yêu cầu tải lên ảnh CCCD ngoài phạm vi cần thiết; thông tin vị trí GPS và ảnh bàn giao chỉ sử dụng cho mục đích điều phối giao nhận, đối soát cọc và giải quyết khiếu nại.',
+        'Toàn bộ thông tin tài khoản, lịch sử giao dịch và tệp tài liệu được bảo mật tập trung và không chia sẻ cho bên thứ ba khi chưa có sự đồng ý của khách hàng, trừ trường hợp có yêu cầu hợp pháp từ cơ quan có thẩm quyền.',
+        'Khách hàng có quyền tra cứu lịch sử đơn hàng, cập nhật thông tin cá nhân hoặc gửi yêu cầu khóa/xóa tài khoản bất kỳ lúc nào qua bộ phận Chăm sóc khách hàng BKRent.'
       ]
     }
   ];
@@ -374,7 +371,7 @@ function openPolicyModal(activeKey = 'rental') {
   const current = sections.find(x => x.key === activeKey) || sections[0];
   open(
     '<h2>Điều khoản sử dụng &amp; Chính sách BKRent</h2>'
-    + '<p class="meta">Áp dụng đồng bộ cho B2C, Chợ sinh viên C2C và Dịch vụ sinh viên (Nhóm 1 · CH2021 · ĐHBK Hà Nội).</p>'
+    + '<p class="meta">Áp dụng thống nhất cho toàn bộ dịch vụ Cho thuê, Mua sắm, Dịch vụ sinh viên và Chợ sinh viên (C2C) trên nền tảng BKRent.</p>'
     + '<div class="policyTabs">'
     + sections.map(sec => '<button type="button" data-policy-tab="' + sec.key + '" class="' + (sec.key === current.key ? 'active' : '') + '">' + esc(sec.title) + '</button>').join('')
     + '</div>'
@@ -382,7 +379,7 @@ function openPolicyModal(activeKey = 'rental') {
     + '<h3>' + esc(current.heading) + '</h3>'
     + '<ul class="policyList">' + current.points.map(pt => '<li>' + esc(pt) + '</li>').join('') + '</ul>'
     + '</div>'
-    + '<p class="note">Mọi thắc mắc hoặc phản ánh vui lòng liên hệ mục <b>Hỗ trợ</b> (06:45 – 21:00) hoặc email mẫu <b>hotro.bkrent@hust.edu.vn</b>.</p>'
+    + '<p class="note">Cần hỗ trợ hoặc giải đáp điều khoản? Liên hệ bộ phận CSKH BKRent (06:45 – 21:00) tại mục <b>Hỗ trợ</b>, hotline <b>024 3869 2026</b> hoặc email <b>hotro@bkrent.vn</b>.</p>'
   );
   mb.querySelectorAll('[data-policy-tab]').forEach(btn => {
     btn.onclick = () => openPolicyModal(btn.dataset.policyTab);
@@ -705,7 +702,7 @@ function support() {
   return '<div class="split">'
     + '<div>'
     + '<div class="panel"><h2>Chat hỗ trợ trực tiếp</h2>'
-    + '<p class="meta">Phục vụ ' + esc(cfg.hours) + ' · Hotline mẫu: <b>024-xxxx-xxxx</b></p>'
+    + '<p class="meta">Phục vụ ' + esc(cfg.hours) + ' · Hotline: <b>024 3869 2026</b></p>'
     + (s.messages.map(m => '<p><b>' + esc(m.role) + ':</b> ' + esc(m.text) + '</p>').join('') || '<p class="meta">Chưa có tin nhắn trong phiên.</p>')
     + '<label>Tin nhắn mẫu<input id="msg" value="' + esc(chatDraft) + '" placeholder="Nhập câu hỏi về đơn hàng, cọc hoặc sản phẩm..."></label><br><button type="button" id="sendMsg">Gửi</button></div>'
     + '<div class="panel"><h2>Khiếu nại &amp; Giải quyết tranh chấp</h2>'
@@ -724,13 +721,13 @@ function support() {
     + (s.requests.map(r => '<p>' + esc(r.text) + ' · ' + dt(r.time) + '</p>').join('') || '<p class="meta">Chưa có yêu cầu tìm đồ mới.</p>')
     + '<button type="button" id="requestBtn">Gửi yêu cầu</button></div>'
     + '<div class="panel"><h2>Điều khoản &amp; Chính sách</h2>'
-    + '<p class="meta">Tra cứu nhanh quy định thuê đồ, cọc ' + cfg.deposit + '%, hoàn cọc, hủy đơn, C2C ' + cfg.commission + '% và bảo mật MVP.</p>'
+    + '<p class="meta">Tra cứu quy định thuê đồ, cọc ' + cfg.deposit + '%, hoàn cọc, hủy đơn, Chợ SV ' + cfg.commission + '% và bảo mật dữ liệu.</p>'
     + '<div class="chips">'
     + '<button type="button" data-policy="rental">Giá trần ≤ 5%</button>'
     + '<button type="button" data-policy="deposit">Cọc ' + cfg.deposit + '%</button>'
     + '<button type="button" data-policy="late_damage">Hư hỏng / Quá hạn</button>'
     + '<button type="button" data-policy="c2c">C2C ' + cfg.commission + '%</button>'
-    + '<button type="button" data-policy="privacy">Bảo mật MVP</button>'
+    + '<button type="button" data-policy="privacy">Bảo mật dữ liệu</button>'
     + '</div></div>'
     + '</div></div>';
 }

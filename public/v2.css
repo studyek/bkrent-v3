@@ -28,8 +28,7 @@ header{background:white;border-bottom:1px solid var(--border)}
 .profileBtn{background:#eef7f0;border-color:#bfe3c8;color:#155d2c}
 .sub select{border:1px solid var(--border);border-radius:8px;padding:9px;color:#1748bb;background:white}
 .demoBar{background:#e9efff;color:#28477b;font-size:13px}
-.demoBar .wrap{display:flex;align-items:center;gap:8px;min-height:42px;flex-wrap:wrap}
-.demoBar span{flex:1;min-width:220px}
+.demoBar .wrap{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:40px;flex-wrap:wrap}
 .demoBar button{background:transparent;color:var(--blue);padding:7px;white-space:nowrap}
 .pwaBanner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 16px;background:#fff;border:1px solid #c9d8f7;border-radius:12px;color:#1c3557;font-size:14px}
 .pwaBanner[hidden]{display:none}
@@ -130,8 +129,8 @@ th{color:var(--muted)}
   .sub span:not(.spacer){font-size:12px}
   .sub .spacer{display:none}
   .sub select{margin-left:auto}
-  .demoBar .wrap{flex-wrap:wrap;padding-top:6px;padding-bottom:6px}
-  .demoBar span{flex-basis:100%}
+  .demoBar .wrap{flex-wrap:wrap;justify-content:flex-start;padding-top:4px;padding-bottom:4px}
+  .demoBar .spacer{display:none}
   .pwaBanner{flex-direction:column;align-items:flex-start}
   .hero{grid-template-columns:1fr;padding:24px}
   .hero img{display:none}
